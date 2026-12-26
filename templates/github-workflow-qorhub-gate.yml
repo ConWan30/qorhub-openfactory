@@ -1,0 +1,34 @@
+name: QorHub Separation-of-Duties Gate
+
+# Strictly use pull_request (never pull_request_target).
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  qorhub-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+
+      - name: Fetch base branch policy and outbox receipt refs
+        run: |
+          git fetch origin main:refs/remotes/origin/main
+          git fetch origin 'refs/qorhub/outbox/*:refs/qorhub/outbox/*' || true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run deterministic QorHub gate against origin/main policy
+        run: |
+          # Policy is loaded strictly from origin/main so a PR cannot edit its own gate rules.
+          qorhub-gate --policy-ref origin/main --json

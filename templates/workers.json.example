@@ -1,0 +1,32 @@
+{
+  "workers": {
+    "claude-builder": {
+      "role": "builder",
+      "command": "qorhub-of-worker",
+      "args": [
+        "--role",
+        "builder",
+        "--seat",
+        "claude-builder",
+        "--agent-cmd",
+        "claude -p {task}",
+        "--task",
+        "{task}"
+      ]
+    },
+    "codex-reviewer": {
+      "role": "reviewer",
+      "command": "qorhub-of-worker",
+      "args": [
+        "--role",
+        "reviewer",
+        "--seat",
+        "codex-reviewer",
+        "--agent-cmd",
+        "codex exec {task}",
+        "--task",
+        "{task}"
+      ]
+    }
+  }
+}

@@ -1,0 +1,77 @@
+#!/usr/bin/env node
+import { evaluateGate } from "../src/gate.mjs";
+
+function printHelp() {
+  process.stderr.write(`qorhub-gate — Zero-LLM deterministic fail-closed release gate for OpenFactory
+
+Usage:
+  qorhub-gate [options]
+
+Options:
+  --cwd <dir>            Git worktree directory (default: current directory)
+  --policy-ref <ref>     Load .qorhub/sod-policy.json from a Git ref (e.g. origin/main)
+  --policy-file <path>   Load policy from a local file path (default: .qorhub/sod-policy.json)
+  --receipts-dir <dir>   Read receipts from directory instead of refs/qorhub/outbox/*
+  --qorhub-bin <path>    Path to qorhub binary
+  --json                 Emit structured JSON output
+  --help                 Show this help
+`);
+}
+
+function parseArgs(argv) {
+  const opts = {};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--help" || arg === "-h") {
+      opts.help = true;
+    } else if (arg === "--cwd") {
+      opts.cwd = argv[++i];
+    } else if (arg === "--policy-ref") {
+      opts.policyRef = argv[++i];
+    } else if (arg === "--policy-file") {
+      opts.policyFile = argv[++i];
+    } else if (arg === "--receipts-dir") {
+      opts.receiptsDir = argv[++i];
+    } else if (arg === "--qorhub-bin") {
+      opts.qorhubBin = argv[++i];
+    } else if (arg === "--json") {
+      opts.json = true;
+    } else {
+      throw new Error(`Unknown argument: ${arg}`);
+    }
+  }
+  return opts;
+}
+
+try {
+  const opts = parseArgs(process.argv.slice(2));
+  if (opts.help) {
+    printHelp();
+    process.exit(0);
+  }
+  const report = evaluateGate(opts);
+  if (opts.json) {
+    process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+  } else {
+    const lines = [
+      `QorHub Gate Status: ${report.status}`,
+      `HEAD: ${report.head_sha}`,
+      `Tree SHA-256: ${report.tree_sha256}`,
+      `Policy: ${report.policy_source}`,
+      "Checks:",
+      ...Object.entries(report.checks).map(
+        ([name, ok]) => `  - ${name}: ${ok ? "PASS" : "FAIL"}`
+      ),
+    ];
+    if (report.reason_codes.length > 0) {
+      lines.push(`Reason Codes: ${report.reason_codes.join(", ")}`);
+    }
+    lines.push(`Verdict: ${report.verdict}`);
+    process.stdout.write(lines.join("\n") + "\n");
+  }
+  process.exit(report.exit_code);
+} catch (err) {
+  process.stderr.write(`[qorhub-gate] error: ${err.message}\n`);
+  process.stdout.write("Verdict: not ready\n");
+  process.exit(1);
+}
