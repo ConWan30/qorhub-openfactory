@@ -1,32 +1,20 @@
 {
-  "workers": {
-    "claude-builder": {
-      "role": "builder",
+  "workers": [
+    {
+      "name": "claude-builder",
       "command": "qorhub-of-worker",
-      "args": [
-        "--role",
-        "builder",
-        "--seat",
-        "claude-builder",
-        "--agent-cmd",
-        "claude -p {task}",
-        "--task",
-        "{task}"
-      ]
+      "run": {
+        "builder": ["--role", "builder", "--seat", "claude-builder", "--agent-cmd", "claude -p -- \"$OPENFACTORY_TASK\"", "--task", "{task}"],
+        "reviewer": ["--role", "reviewer", "--seat", "claude-builder", "--agent-cmd", "echo 'Builder seat cannot review' >&2; exit 1", "--task", "{task}"]
+      }
     },
-    "codex-reviewer": {
-      "role": "reviewer",
+    {
+      "name": "codex-reviewer",
       "command": "qorhub-of-worker",
-      "args": [
-        "--role",
-        "reviewer",
-        "--seat",
-        "codex-reviewer",
-        "--agent-cmd",
-        "codex exec {task}",
-        "--task",
-        "{task}"
-      ]
+      "run": {
+        "builder": ["--role", "builder", "--seat", "codex-reviewer", "--agent-cmd", "echo 'Reviewer seat cannot build' >&2; exit 1", "--task", "{task}"],
+        "reviewer": ["--role", "reviewer", "--seat", "codex-reviewer", "--agent-cmd", "codex exec -- \"$OPENFACTORY_TASK\"", "--task", "{task}"]
+      }
     }
-  }
+  ]
 }

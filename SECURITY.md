@@ -1,6 +1,6 @@
 # Security Model & Hardening Guide
 
-`qorhub-openfactory` is a thin external adapter that delegates all FIPS 204 ML-DSA-65 cryptography to the native Rust `qorhub` binary (`2.0.0-rc.2`).
+`qorhub-openfactory` is a thin external adapter that delegates all FIPS 204 ML-DSA-65 cryptography to the native Rust `qorhub` binary (`2.0.0-rc.3`).
 
 ## 1. Key Isolation & Environment Scrubbing
 
@@ -8,7 +8,12 @@
 - **Strict permission check:** `loadSeatKey()` refuses to load any POSIX key file whose group or other permission bits are non-zero (`(mode & 0o077) !== 0`).
 - **Child environment scrubbing:** Before spawning the wrapped coding agent, `qorhub-of-worker` strips `QORHUB_KEY_DIR`, `QORHUB_KEY_FILE`, `QORHUB_SK_B64`, `QORHUB_PRIVATE_KEY`, `QORHUB_PRIVATE_KEY_B64`, and any variable matching `/^QORHUB_(KEY|SK|PRIVATE|SECRET|TOKEN)/i`.
 
-### Recommended Production Isolation (OS UID / `bwrap`)
+The CLI accepts the signing key as a process argument. A process observer
+may see it. Use disposable keys on an isolated test machine. Treat the agent
+command and worker configuration as trusted shell code. Exported receipts
+contain the full agent stdout, so inspect both before publishing them.
+
+### Additional Isolation (OS UID / `bwrap`)
 
 Environment scrubbing alone is not a hard OS boundary if the wrapped agent runs as the same Linux UID that owns `~/.qorhub-keys`. To enforce a real OS boundary on Linux:
 
@@ -51,7 +56,8 @@ Because each seat writes only to its own ref using Git plumbing (`hash-object`, 
 
 In GitHub Actions:
 - Always trigger on `pull_request`, **never** `pull_request_target`.
-- Always pass `--policy-ref origin/main` to `qorhub-gate`. This loads `.qorhub/sod-policy.json` strictly from the base branch via `git show origin/main:.qorhub/sod-policy.json`, blocking any PR from modifying its own separation-of-duties policy.
+- The example passes `--policy-ref "$BASE_SHA"` using the PR event's base commit. A changed policy in the candidate checkout cannot authorize that same change.
+- Require a trusted workflow and protect changes to it. The check is only as trustworthy as the workflow that runs it.
 
 ## 5. Honest Limits
 

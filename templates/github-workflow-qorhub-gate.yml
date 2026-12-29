@@ -11,24 +11,41 @@ permissions:
 jobs:
   qorhub-gate:
     runs-on: ubuntu-latest
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
-      - name: Checkout PR head
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-          submodules: false
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          fetch-depth: 1
 
-      - name: Fetch base branch policy and outbox receipt refs
+      - name: Fetch the base policy and signed pair for this head
+        working-directory: candidate
         run: |
-          git fetch origin main:refs/remotes/origin/main
-          git fetch origin 'refs/qorhub/outbox/*:refs/qorhub/outbox/*' || true
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          git fetch --no-tags --depth=1 origin "$BASE_SHA" \
+            "refs/heads/qorhub-receipts/$HEAD_SHA:refs/qorhub/outbox/ci"
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: "20"
+          repository: ConWan30/qorhub-openfactory
+          ref: d7ce2f5ddcb82ab30ba86a70995b793e1baf6fc7
+          path: adapter
+          persist-credentials: false
 
-      - name: Run deterministic QorHub gate against origin/main policy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install verified Linux x86_64 QorHub CLI
+        working-directory: ${{ runner.temp }}
         run: |
-          # Policy is loaded strictly from origin/main so a PR cannot edit its own gate rules.
-          qorhub-gate --policy-ref origin/main --json
+          curl -fsSL --retry 3 -o qorhub.tar.gz https://github.com/ConWan30/qorhub/releases/download/v2.0.0-rc.3/qorhub-linux-x86_64.tar.gz
+          echo 'b1c1d646f92f97e3295506acc4eac9c25ed86c190b27f27fbeb523ac8ff4fb5e  qorhub.tar.gz' | sha256sum -c -
+          tar -xzf qorhub.tar.gz qorhub
+          echo "QORHUB_BIN=$RUNNER_TEMP/qorhub" >> "$GITHUB_ENV"
+
+      - name: Verify the signed head against the base policy
+        run: node adapter/bin/qorhub-gate.mjs --cwd candidate --policy-ref "$BASE_SHA" --json

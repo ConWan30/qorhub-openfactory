@@ -1,0 +1,26 @@
+> qorhub-openfactory@0.1.0-alpha.1 demo
+> node demo/run.mjs
+
+QorHub | Scripted workers, temporary Git repositories, real signatures
+
+Skipped review — not ready (exit 1)
+  Key suffixes   builder 1256007cf8c7   reviewer missing
+  Tree hashes    current 5cc8adad6350   reviewed missing
+  FAIL_CLOSED_BLOCK FAIL_MISSING_REVIEWER_RECEIPT
+
+Distinct reviewer approved v2 — ready (exit 0)
+  Key suffixes   builder 1256007cf8c7   reviewer 2538788f6127
+  Tree hashes    current 5cc8adad6350   reviewed 5cc8adad6350
+  CRYPTOGRAPHIC_CHAIN_VALID_UNANCHORED
+
+Changed v2 to v999 after approval — not ready (exit 1)
+  Key suffixes   builder 1256007cf8c7   reviewer 2538788f6127
+  Tree hashes    current bcf8fb5e4b1c   reviewed 5cc8adad6350
+  FAIL_CLOSED_BLOCK FAIL_TREE_DRIFT_AFTER_BUILD FAIL_TREE_DRIFT_AFTER_REVIEW
+
+Two seats using one key — not ready (exit 1)
+  Key suffixes   builder 7daa2a57ea37   reviewer 7daa2a57ea37
+  Tree hashes    current f7f00c58672e   reviewed f7f00c58672e
+  FAIL_CLOSED_BLOCK FAIL_SELF_APPROVAL_SAME_SIGNER
+
+Verified all four gate decisions.

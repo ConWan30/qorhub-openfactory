@@ -1,17 +1,38 @@
-# qorhub-openfactory
+# QorHub for OpenFactory
 
-Zero-fork, zero-cloud, zero-dependency Node.js ESM adapter that connects the native Rust **QorHub** (`qorhub 2.0.0-rc.2`, FIPS 204 ML-DSA-65) signing and checking CLI to [AgentlyLabs/OpenFactory](https://github.com/AgentlyLabs/OpenFactory) with zero changes to OpenFactory core.
+**Experimental release · v0.1.0-alpha.1**
 
-## The Problem
+Did two authorized keys sign the exact change you are about to merge?
+This adapter wraps [OpenFactory](https://github.com/AgentlyLabs/OpenFactory)
+workers and checks their signed handovers against the current Git snapshot.
+It uses the native [QorHub CLI](https://github.com/ConWan30/qorhub/releases/tag/v2.0.0-rc.3)
+for ML-DSA-65 signatures and has no npm dependencies.
 
-OpenFactory runs multiple coding agents (Claude Code, Codex, Gemini CLI, Grok Build) in isolated Git worktrees, but its workflow rules are prompt-based: agents are asked to perform a second-agent review and pass plain-text handover notes. In practice, agents such as Codex can skip the second-agent review or pass unsigned handovers.
+## Run the demo
 
-`qorhub-openfactory` replaces that honor system with a deterministic, fail-closed cryptographic rail:
+Install Git, Node.js 18+ with npm, and QorHub 2.0.0-rc.3. Put `qorhub` on
+your PATH or set `QORHUB_BIN` to its absolute path. Use a POSIX shell.
 
-- **Every builder and reviewer step is signed** with native Rust FIPS 204 **ML-DSA-65** via the shipped `qorhub` binary.
-- **Dual-pinned Git snapshots** bind every receipt to both `head_sha` and a deterministic `tree_sha256` of the full worktree (tracked + untracked non-ignored files).
-- **Out-of-diff receipt storage** writes signed envelopes onto isolated per-sender Git refs (`refs/qorhub/outbox/<seat>`), keeping code PR diffs and `git status` completely clean.
-- **Zero-LLM fail-closed gate** (`qorhub-gate`) blocks merge with `Verdict: not ready` and exact `FAIL_*` reason codes if review was skipped, the same key signed both roles, files changed after review, a signature fails, or handover text disagrees with signed bytes.
+```bash
+git clone --branch v0.1.0-alpha.1 https://github.com/ConWan30/qorhub-openfactory.git
+cd qorhub-openfactory
+npm run demo
+```
+
+Scripted workers use temporary Git repositories and fresh keys. No agent
+accounts are needed. See the [recorded demo](demo/output.txt).
+
+| Scenario | Expected gate decision |
+| --- | --- |
+| Builder finishes without review | Block · `FAIL_MISSING_REVIEWER_RECEIPT` |
+| A distinct reviewer checks that v equals 2 | Pass · `CRYPTOGRAPHIC_CHAIN_VALID_UNANCHORED` |
+| Someone changes v to 999 after approval | Block · `FAIL_TREE_DRIFT_AFTER_BUILD` and `FAIL_TREE_DRIFT_AFTER_REVIEW` |
+| Both seats use the same key, even with matching policy entries | Block · `FAIL_SELF_APPROVAL_SAME_SIGNER` |
+
+Compare the key suffixes and tree hashes printed at each step. The demo
+exits successfully only when all four verdicts, gate exit codes and reason
+codes match. It tests enforcement of signed attestations. Review quality
+and isolation of live agents are outside this demo.
 
 ## Architecture
 
@@ -25,38 +46,81 @@ OpenFactory (~/.openfactory/workers.json)
    │                                                               └─► signs ML-DSA-65 receipt ──► refs/qorhub/outbox/codex-reviewer
    │
    └─► qorhub-gate (extensions/qorhub-check.md & GitHub Actions)
-          ├─ Reads .qorhub/sod-policy.json (in CI: strictly from origin/main)
+          ├─ Reads .qorhub/sod-policy.json (in CI: from the PR event’s base commit)
           ├─ Runs 5 fail-closed checks via real qorhub ML-DSA-65 binary
           └─ Outputs:
                PASS -> exit 0, CRYPTOGRAPHIC_CHAIN_VALID_UNANCHORED, Verdict: ready
                FAIL -> exit 1, FAIL_CLOSED_BLOCK + FAIL_* codes,     Verdict: not ready
 ```
 
-## 3-Step Quickstart
+## Configure the adapter
 
-### Prerequisites
-- Node.js 18+ (zero external npm packages required)
-- Git
-- Shipped `qorhub` binary (`2.0.0-rc.2`) on `PATH` or at `~/.local/bin/qorhub` (or set `QORHUB_BIN`)
+From the adapter checkout, run `export PATH="$PWD/bin:$PATH"` before
+starting OpenFactory. Keep the adapter outside the project being reviewed.
+Use disposable keys and a trusted test environment. Read the
+[security guide](SECURITY.md) before using any real handovers.
 
-### Step 1: Generate isolated seat keys (`0600` in `~/.qorhub-keys`)
+### Step 1: Generate separate seat keys (`0600` in `~/.qorhub-keys`)
 
 ```bash
 ./bin/qorhub-keygen.mjs --seat claude-builder
 ./bin/qorhub-keygen.mjs --seat codex-reviewer
 ```
 
-Copy the printed `qorkey:sha256:...` thumbprints into `.qorhub/sod-policy.json` (see `templates/sod-policy.json.example`) and commit it to `main`.
+In the target project, copy the printed `qorkey:sha256:...` thumbprints into `.qorhub/sod-policy.json` (see `templates/sod-policy.json.example`) and commit it to `main`.
 
 ### Step 2: Configure OpenFactory workers & check extension
 
-- Copy `templates/workers.json.example` into `~/.openfactory/workers.json` (notice zero keys or secrets live inside `workers.json`).
-- Copy `templates/extensions/qorhub-check.md` into your repo's OpenFactory check extensions directory.
-- Optional CI enforcement: copy `templates/github-workflow-qorhub-gate.yml` to `.github/workflows/qorhub-gate.yml`.
+Merge the entries in `templates/workers.json.example` into the workers
+array in `~/.openfactory/workers.json`. See [OpenFactory custom workers](https://github.com/AgentlyLabs/OpenFactory/blob/main/docs/run.md#your-workers).
+Choose `claude-builder` to build and `codex-reviewer` to review. The example
+rejects reversed assignments. Both CLIs must already be authenticated.
+The alpha tests this configuration with scripted stand-ins. Live agent
+orchestration remains unverified.
 
-### Step 3: Run OpenFactory as usual
+### Step 3: Check the signed snapshot
 
-When OpenFactory executes the builder and reviewer steps, `qorhub-of-worker` forwards stdout/stderr untouched (preserving `Verdict: ready` / `Verdict: not ready`), signs each step out-of-diff to `refs/qorhub/outbox/<seat>`, and `qorhub-gate` enforces all five checks before merge.
+Run `qorhub-gate` in the reviewed worktree. The gate checks the commit,
+tracked and non-ignored untracked content, signatures, handover digests,
+authorized seats, distinct keys and the review verdict. Receipts live on
+local Git refs outside the code diff. Committing after review changes HEAD
+and requires new receipts.
+
+`templates/extensions/qorhub-check.md` provides instructions for a check.
+To enforce the result on GitHub, copy `templates/github-workflow-qorhub-gate.yml`
+to `.github/workflows/qorhub-gate.yml` in the target project and configure
+the required check as described below.
+
+## GitHub Actions receipt handoff
+
+The template targets same-repository PRs into main on Linux x86_64. It checks
+out the event's exact PR head, uses the policy at the event's base SHA, and
+runs a pinned adapter from a separate checkout with a checksum-pinned
+QorHub 2.0.0-rc.3 binary. Keep the policy on main. Protect workflow changes
+with required owner review and require the gate check before merging.
+The workflow alone cannot enforce branch protection.
+
+Have the builder commit before its wrapper exits. Review the same clean
+commit and collect both receipts in the local outbox. From that checkout,
+with the adapter installed on PATH, prepare and inspect the pair locally.
+
+```bash
+pair=$(qorhub-export) && git show "$pair:builder.json" && git show "$pair:reviewer.json"
+```
+
+The parentless commit includes both handover texts, which may contain
+sensitive output. Only publish if both are safe for everyone with repository
+access. With origin pointing at the base repository, publish before opening
+the PR or pushing the feature branch, from the same unchanged checkout.
+
+```bash
+git push origin "${pair:?}:refs/heads/qorhub-receipts/$(git rev-parse HEAD)"
+```
+
+A missing receipt branch fails the fetch. If receipts arrive late, rerun
+the check. Each new head needs fresh signatures and its own receipt branch.
+Exclude `qorhub-receipts/**` from unrelated push-triggered deployment jobs.
+The export command does not push anything or include earlier outbox history.
 
 ## Running the Test Suite
 
@@ -70,7 +134,7 @@ Every test runs against real temporary Git repositories and the real `qorhub` FI
 
 - **Unanchored local chain (`CRYPTOGRAPHIC_CHAIN_VALID_UNANCHORED`):** A passing gate confirms real ML-DSA-65 signatures, distinct seat keys, worktree integrity, handover consistency, and policy compliance. It does not by itself anchor receipts to an external transparency log.
 - **Same-UID local threat model:** Scrubbing environment variables stops accidental leakage and basic env reads, but if a wrapped agent runs under the exact same OS user that owns `~/.qorhub-keys`, a compromised agent could read files on disk. See [SECURITY.md](./SECURITY.md) for OS user separation and `bwrap` sandboxing.
-- **Single-laptop key minting:** Distinct key thumbprints block skipped reviews and same-key self-approval; stronger controller disjointness requires separate machines or OS-isolated signing daemons.
+- **Single-laptop key minting:** Two keys may belong to one operator. A signed verdict cannot establish the quality of a review or independent control of the keys.
 
 ## License
 

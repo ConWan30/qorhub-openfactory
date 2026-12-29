@@ -31,12 +31,19 @@ export function qorhubKeygen(opts = {}) {
 
 export function qorhubSign(payloadBytes, privateKeyB64, opts = {}) {
   const bin = resolveQorhubBin(opts.qorhubBin);
-  const raw = execFileSync(bin, ["sign", "--sk-b64", privateKeyB64], {
-    input: Buffer.isBuffer(payloadBytes) ? payloadBytes : Buffer.from(String(payloadBytes), "utf8"),
-    encoding: "utf8",
-    maxBuffer: 1024 * 1024,
-  });
-  const parsed = JSON.parse(raw);
+  // execFileSync errors include the command line, which carries the secret.
+  let parsed;
+  try {
+    const raw = execFileSync(bin, ["sign", "--sk-b64", privateKeyB64], {
+      input: Buffer.isBuffer(payloadBytes) ? payloadBytes : Buffer.from(String(payloadBytes), "utf8"),
+      encoding: "utf8",
+      stdio: "pipe",
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("QorHub signing failed. Check the CLI installation and seat key.");
+  }
   if (parsed.algorithm !== "ml-dsa-65" || !parsed.signature_b64) {
     throw new Error("Unexpected output from qorhub sign");
   }

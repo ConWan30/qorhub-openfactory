@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
+import { createTestFixture } from "../demo/fixture.mjs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,7 @@ import {
   writeReceiptToGitRef,
 } from "../src/git-snapshot.mjs";
 import { saveSeatKey } from "../src/key-store.mjs";
-import { qorhubKeygen, resolveQorhubBin } from "../src/qorhub-cli.mjs";
+import { qorhubKeygen, qorhubSign, resolveQorhubBin } from "../src/qorhub-cli.mjs";
 import { runWrappedWorker } from "../src/worker.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -21,61 +21,6 @@ const REPO_ROOT = path.resolve(__dirname, "..");
 const GATE_BIN = path.join(REPO_ROOT, "bin", "qorhub-gate.mjs");
 const WORKER_BIN = path.join(REPO_ROOT, "bin", "qorhub-of-worker.mjs");
 const QORHUB_BIN = resolveQorhubBin();
-
-function createTestFixture() {
-  const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), "qorhub-of-test-"));
-  const repoDir = path.join(baseDir, "repo");
-  const keyDir = path.join(baseDir, "keys");
-  fs.mkdirSync(repoDir, { recursive: true });
-  fs.mkdirSync(keyDir, { recursive: true, mode: 0o700 });
-
-  runGit(["init", "-b", "main"], { cwd: repoDir });
-  runGit(["config", "user.name", "Test Bot"], { cwd: repoDir });
-  runGit(["config", "user.email", "test@local"], { cwd: repoDir });
-
-  // Generate two real FIPS 204 ML-DSA-65 keypairs
-  const builderKp = qorhubKeygen({ qorhubBin: QORHUB_BIN });
-  const reviewerKp = qorhubKeygen({ qorhubBin: QORHUB_BIN });
-  saveSeatKey("claude-builder", builderKp, keyDir);
-  saveSeatKey("codex-reviewer", reviewerKp, keyDir);
-
-  const policy = {
-    schema_version: "qorhub-openfactory/sod-policy/v1",
-    require_distinct_signers: true,
-    seats: {
-      "claude-builder": {
-        roles: ["builder"],
-        key_thumbprint: builderKp.key_thumbprint,
-      },
-      "codex-reviewer": {
-        roles: ["reviewer"],
-        key_thumbprint: reviewerKp.key_thumbprint,
-      },
-    },
-  };
-
-  fs.mkdirSync(path.join(repoDir, ".qorhub"), { recursive: true });
-  fs.writeFileSync(
-    path.join(repoDir, ".qorhub", "sod-policy.json"),
-    JSON.stringify(policy, null, 2) + "\n",
-    "utf8"
-  );
-  fs.writeFileSync(path.join(repoDir, "app.js"), "export const v = 1;\n", "utf8");
-  runGit(["add", "-A"], { cwd: repoDir });
-  runGit(["commit", "-m", "initial commit"], { cwd: repoDir });
-
-  return {
-    baseDir,
-    repoDir,
-    keyDir,
-    builderKp,
-    reviewerKp,
-    policy,
-    cleanup() {
-      fs.rmSync(baseDir, { recursive: true, force: true });
-    },
-  };
-}
 
 describe("qorhub-openfactory E2E (real FIPS 204 ML-DSA-65)", () => {
   it("1. Clean builder + distinct reviewer handoff passes gate (exit 0, Verdict: ready)", () => {
@@ -478,4 +423,85 @@ describe("qorhub-openfactory E2E (real FIPS 204 ML-DSA-65)", () => {
       fx.cleanup();
     }
   });
+});
+
+it("exports only the approved pair and verifies it in a shallow CI checkout", () => {
+  const fx = createTestFixture();
+  try {
+    const cwd = fx.repoDir;
+    const remote = path.join(fx.baseDir, "origin.git");
+    const ci = path.join(fx.baseDir, "candidate");
+    const git = (...args) => runGit(args, { cwd }).trim();
+    const base = git("rev-parse", "HEAD");
+    git("init", "--bare", remote);
+    git("push", remote, "main");
+    git("checkout", "-b", "feature");
+    fs.writeFileSync(path.join(cwd, "app.js"), "export const v = 2;\n");
+    git("commit", "-am", "feature");
+    const head = git("rev-parse", "HEAD");
+    const branch = `refs/heads/qorhub-receipts/${head}`;
+    const sign = (role, seat, text) => runWrappedWorker({
+      cwd, role, seat, keyDir: fx.keyDir, runId: "ci", silent: true,
+      agentCmd: `node -e "console.log('${text}')"`,
+    });
+    sign("builder", "claude-builder", "built v2");
+    const exportPair = () => execFileSync(process.execPath,
+      [path.join(REPO_ROOT, "bin", "qorhub-export.mjs")],
+      { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+    assert.throws(exportPair, /FAIL_MISSING_REVIEWER_RECEIPT/);
+    sign("reviewer", "codex-reviewer", "Verdict: ready");
+    const pair = exportPair();
+    assert.equal(git("rev-list", "--count", pair), "1");
+    assert.equal(git("ls-tree", "--name-only", pair), "builder.json\nreviewer.json");
+    git("push", remote, "feature", `${pair}:${branch}`);
+    git("clone", "--depth=1", "--branch", "feature", `file://${remote}`, ci);
+    const verify = () => evaluateGate({ cwd: ci, policyRef: base });
+    runGit(["fetch", "--no-tags", "--depth=1", "origin", base], { cwd: ci });
+    assert.ok(verify().reason_codes.includes("FAIL_MISSING_REVIEWER_RECEIPT"));
+    runGit(["fetch", "--no-tags", "--depth=1", "origin", base,
+      `${branch}:refs/qorhub/outbox/ci`], { cwd: ci });
+    const result = verify();
+    assert.equal(result.exit_code, 0, JSON.stringify(result.reason_codes));
+    assert.equal(result.head_sha, head);
+    assert.equal(result.policy_source, `${base}:.qorhub/sod-policy.json`);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+it("runs the OpenFactory example with scripted CLIs and rejects swapped roles", () => {
+  const fx = createTestFixture();
+  try {
+    const { workers } = JSON.parse(fs.readFileSync(
+      path.join(REPO_ROOT, "templates/workers.json.example"), "utf8"));
+    const task = "Check 'two words' and literal $HOME\nsecond line";
+    for (const [i, tool] of ["claude", "codex"].entries()) {
+      const worker = workers[i];
+      assert.equal(worker.command, "qorhub-of-worker");
+      const role = i === 0 ? "builder" : "reviewer";
+      fs.writeFileSync(path.join(fx.baseDir, tool), `#!/bin/sh
+[ "$#" = 3 ] && [ "$1" = "${i === 0 ? "-p" : "exec"}" ] && [ "$2" = "--" ] && [ "$3" = "$EXPECTED_TASK" ] || exit 2
+echo 'Verdict: ready'
+`, { mode: 0o700 });
+      const invoke = (mode) => execFileSync(process.execPath,
+        [WORKER_BIN, ...worker.run[mode].map(a => a === "{task}" ? task : a)], {
+          cwd: fx.repoDir, stdio: "pipe", encoding: "utf8",
+          env: { ...process.env, EXPECTED_TASK: task, QORHUB_KEY_DIR: fx.keyDir,
+            PATH: fx.baseDir + path.delimiter + process.env.PATH },
+        });
+      assert.throws(() => invoke(i === 0 ? "reviewer" : "builder"), /cannot/);
+      assert.equal(invoke(role), "Verdict: ready\n");
+    }
+    assert.equal(evaluateGate({ cwd: fx.repoDir }).exit_code, 0);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+it("omits signing arguments from CLI errors", () => {
+  assert.throws(
+    () => qorhubSign("test", "invalid-key-for-test", { qorhubBin: QORHUB_BIN }),
+    (error) => error.message.startsWith("QorHub signing failed") &&
+      !error.stack.includes("invalid-key-for-test")
+  );
 });

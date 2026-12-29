@@ -24,4 +24,4 @@ qorhub-gate
 
 ## Failure Behavior
 
-If any check fails, `qorhub-gate` exits `1` and emits `Verdict: not ready` with exact `FAIL_*` reason codes. OpenFactory blocks the merge and routes the task back.
+If any check fails, `qorhub-gate` exits `1` and emits `Verdict: not ready` with exact `FAIL_*` reason codes. Stop the merge and return the task for correction. Enforce this with a required check.
