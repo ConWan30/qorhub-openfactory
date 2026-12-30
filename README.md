@@ -259,8 +259,9 @@ See `templates/sod-policy.factory.json.example` and
 ## Dashboard and specification
 
 The [Factory dashboard](./dashboard/README.md) is a static, read-only viewer
-of `gate-decision/v1` JSON. It ships with sample data from the demo and does
-not verify signatures. Open it with:
+of `gate-decision/v1` JSON. It ships with sample data generated from real
+`qorhub-gate --json` runs, including the original demo cases and pass/fail
+runs for the four Factory policies. It does not verify signatures. Open it with:
 
 ```bash
 python3 -m http.server 4173 --directory dashboard
