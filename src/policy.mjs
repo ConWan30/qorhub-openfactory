@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readFileFromGitRef } from "./git-snapshot.mjs";
+import { normalizeTaintPolicy } from "./taint.mjs";
 
 export const POLICY_SCHEMA_V1 = "qorhub-openfactory/sod-policy/v1";
 
@@ -71,6 +72,7 @@ export function loadPolicy(cwd, opts = {}) {
       return { ok: false, source, error: "Malformed sod-policy.json schema" };
     }
     parsed.require_model_diversity = normalizeDiversityPolicy(parsed);
+    parsed.taint_policy = normalizeTaintPolicy(parsed);
     return { ok: true, source, policy: parsed };
   } catch (err) {
     return { ok: false, source, error: `Invalid JSON: ${err.message}` };

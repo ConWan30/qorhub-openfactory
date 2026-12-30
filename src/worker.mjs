@@ -3,6 +3,8 @@ import crypto from "node:crypto";
 import { sha256Hex } from "./canonical.mjs";
 import {
   computeWorktreeSnapshot,
+  readReceiptsFromDir,
+  readReceiptsFromGitRefs,
   writeReceiptToDir,
   writeReceiptToGitRef,
 } from "./git-snapshot.mjs";
@@ -14,8 +16,15 @@ import {
   PREDICATE_TYPE_V1,
   RECEIPT_SCHEMA_V2,
   buildSubject,
+  receiptDigest,
   signPayload,
 } from "./receipt.mjs";
+import {
+  buildTaintRecord,
+  extractTaintRecord,
+  isTaintedRecord,
+  parseUntrustedSourceFlag,
+} from "./taint.mjs";
 
 const WORKER_ROLES = new Set([
   "builder",
@@ -36,6 +45,68 @@ export function parseVerdictFromOutput(stdout) {
 function defaultVerdict(role, parsedVerdict) {
   if (role === "builder") return "built";
   return parsedVerdict === "ready" ? "ready" : "not ready";
+}
+
+function selectLatestRole(entries, role, snapshot) {
+  const matching = entries
+    .filter((e) => e.envelope?.payload?.role === role)
+    .sort((a, b) =>
+      String(b.envelope.payload.timestamp_utc || "").localeCompare(
+        String(a.envelope.payload.timestamp_utc || "")
+      )
+    );
+  return (
+    matching.find(
+      (e) =>
+        e.envelope.payload.head_sha === snapshot.head_sha &&
+        e.envelope.payload.tree_sha256 === snapshot.tree_sha256
+    ) ||
+    matching[0] ||
+    null
+  );
+}
+
+function collectTaintForWorker({ opts, role, cwd, snapshot, policy }) {
+  const sources = [];
+  const rawSources = opts.untrustedSources || opts.untrustedSource || [];
+  const list = Array.isArray(rawSources) ? rawSources : [rawSources];
+  for (const item of list) {
+    const parsed = parseUntrustedSourceFlag(item);
+    if (!parsed) {
+      throw new Error(
+        `Invalid untrusted source "${item}": expected type=<web|issue_comment|pr_comment|mcp_tool|third_party|other>,digest=<sha256>`
+      );
+    }
+    sources.push(parsed);
+  }
+
+  const inheritedFrom = [];
+  if (role !== "builder") {
+    const entries = opts.receiptsDir
+      ? readReceiptsFromDir(opts.receiptsDir)
+      : readReceiptsFromGitRefs(cwd);
+    const parents = ["builder", "reviewer", "independent_reviewer"]
+      .filter((parentRole) => parentRole !== role)
+      .map((parentRole) => selectLatestRole(entries, parentRole, snapshot))
+      .filter(Boolean);
+    for (const parent of parents) {
+      const parentTaint = extractTaintRecord(parent.envelope.payload);
+      if (isTaintedRecord(parentTaint)) {
+        inheritedFrom.push(receiptDigest(parent.envelope));
+      }
+    }
+  }
+
+  const disclosureRequired = Boolean(policy?.taint_policy?.enabled);
+  if (
+    sources.length === 0 &&
+    inheritedFrom.length === 0 &&
+    !disclosureRequired &&
+    opts.recordTaint !== true
+  ) {
+    return null;
+  }
+  return buildTaintRecord({ sources, inheritedFrom });
 }
 
 export function runWrappedWorker(opts) {
@@ -114,6 +185,14 @@ export function runWrappedWorker(opts) {
 
   const predicate = {};
   if (model) predicate.model = model;
+  const taint = collectTaintForWorker({
+    opts,
+    role,
+    cwd,
+    snapshot,
+    policy: policyRes.ok ? policyRes.policy : null,
+  });
+  if (taint) predicate.taint = taint;
 
   const payload = {
     schema_version: RECEIPT_SCHEMA_V2,

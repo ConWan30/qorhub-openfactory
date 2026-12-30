@@ -20,6 +20,7 @@ Options:
   --model-family <name>       Signed model family (e.g. claude, codex, gemini)
   --model-vendor <name>       Signed model vendor (e.g. anthropic, openai, google)
   --model-name <name>         Optional signed model name
+  --untrusted-source <spec>   Repeatable taint source: type=<type>,digest=<sha256>[,uri=<uri>]
   --help                      Show this help
 `);
 }
@@ -54,6 +55,9 @@ function parseArgs(argv) {
       opts.modelVendor = argv[++i];
     } else if (arg === "--model-name") {
       opts.modelName = argv[++i];
+    } else if (arg === "--untrusted-source") {
+      opts.untrustedSources = opts.untrustedSources || [];
+      opts.untrustedSources.push(argv[++i]);
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }

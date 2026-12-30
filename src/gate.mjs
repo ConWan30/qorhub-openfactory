@@ -11,6 +11,7 @@ import {
   extractModelIdentity,
   isSupportedReceiptSchema,
 } from "./receipt.mjs";
+import { evaluateTaint } from "./taint.mjs";
 
 export const STATUS_PASS = "CRYPTOGRAPHIC_CHAIN_VALID_UNANCHORED";
 export const STATUS_BLOCK = "FAIL_CLOSED_BLOCK";
@@ -137,6 +138,11 @@ export function evaluateGate(opts = {}) {
   const builderEntry = selectLatestReceipt(allEntries, "builder", target);
   const reviewerEntry = selectLatestReceipt(allEntries, "reviewer", target);
   const approverEntry = selectLatestReceipt(allEntries, "approver", target);
+  const independentReviewerEntry = selectLatestReceipt(
+    allEntries,
+    "independent_reviewer",
+    target
+  );
 
   const builderEval = evaluateSignedRole({
     entry: builderEntry,
@@ -312,6 +318,83 @@ export function evaluateGate(opts = {}) {
     );
   }
 
+  const taint = evaluateTaint({
+    policy: policyRes.ok ? policyRes.policy : null,
+    builderEntry,
+    reviewerEntry,
+    independentReviewerEntry,
+    approverEntry,
+    builderIdentity: extractModelIdentity(builderEntry?.envelope?.payload),
+    reviewerIdentity: extractModelIdentity(reviewerEntry?.envelope?.payload),
+  });
+  if (!taint.skipped) {
+    checks.taint_gating = taint.ok;
+    for (const code of taint.reasons) reasonCodes.add(code);
+    addPolicy(
+      policies,
+      "taint_gating",
+      taint.ok ? "pass" : "fail",
+      taint.ok
+        ? taint.details.effective_tainted
+          ? "Tainted work satisfied the stricter gating policy"
+          : "Work is untainted and taint disclosure is complete"
+        : taint.reasons.join(", "),
+      { missing: taint.missing, details: taint.details }
+    );
+  } else {
+    addPolicy(
+      policies,
+      "taint_gating",
+      "skip",
+      "Policy does not enable untrusted-input taint tracking"
+    );
+  }
+
+  if (independentReviewerEntry && policyRes.ok) {
+    const extraEval = evaluateSignedRole({
+      entry: independentReviewerEntry,
+      role: "independent_reviewer",
+      target,
+      qorhubBin: opts.qorhubBin,
+      requireReadyVerdict: true,
+      missingCode: "FAIL_MISSING_INDEPENDENT_REVIEWER_RECEIPT",
+      headMismatchCode: "FAIL_INDEPENDENT_REVIEWER_HEAD_MISMATCH",
+      treeDriftCode: "FAIL_TREE_DRIFT_AFTER_INDEPENDENT_REVIEW",
+      verdictFailCode: "FAIL_INDEPENDENT_REVIEWER_VERDICT_NOT_READY",
+    });
+    const extraSeat = independentReviewerEntry.envelope.payload.seat;
+    const extraAllowed = seatAllowsRole(
+      seatRule(policyRes.policy, extraSeat),
+      "independent_reviewer",
+      extraEval.thumbprint
+    );
+    const extraDistinct =
+      extraEval.thumbprint &&
+      extraEval.thumbprint !== builderThumbprint &&
+      extraEval.thumbprint !== reviewerThumbprint;
+    checks.independent_reviewer_valid =
+      extraEval.ok && extraAllowed && extraDistinct;
+    if (!extraEval.ok) {
+      for (const code of extraEval.reasons) reasonCodes.add(code);
+    }
+    if (!extraAllowed) reasonCodes.add("FAIL_POLICY_SEAT_OR_KEY_NOT_ALLOWED");
+    if (!extraDistinct) reasonCodes.add("FAIL_SELF_APPROVAL_SAME_SIGNER");
+    addPolicy(
+      policies,
+      "independent_reviewer_valid",
+      checks.independent_reviewer_valid ? "pass" : "fail",
+      checks.independent_reviewer_valid
+        ? "Independent reviewer receipt is valid, authorized, and distinct"
+        : "Independent reviewer receipt failed signature, snapshot, policy, or distinct-signer checks"
+    );
+  } else if (
+    policyRes.ok &&
+    policyRes.policy.taint_policy.require_extra_review_when_tainted &&
+    taint.details.effective_tainted
+  ) {
+    checks.independent_reviewer_valid = false;
+  }
+
   if (approverEntry && policyRes.ok) {
     const approverEval = evaluateSignedRole({
       entry: approverEntry,
@@ -361,6 +444,10 @@ export function evaluateGate(opts = {}) {
     "policy_seats_allowed",
   ];
   if (checks.model_diversity !== undefined) requiredChecks.push("model_diversity");
+  if (checks.taint_gating !== undefined) requiredChecks.push("taint_gating");
+  if (checks.independent_reviewer_valid !== undefined) {
+    requiredChecks.push("independent_reviewer_valid");
+  }
   if (checks.approver_receipt_valid !== undefined) {
     requiredChecks.push("approver_receipt_valid");
   }
@@ -391,6 +478,19 @@ export function evaluateGate(opts = {}) {
           verdict: reviewerEntry.envelope.payload.verdict,
         }
       : null,
-    approver: summarizeReceipt(approverEntry, approverEntry ? checkEnvelopeSignature(approverEntry, opts.qorhubBin).thumbprint : null),
+    approver: summarizeReceipt(
+      approverEntry,
+      approverEntry
+        ? checkEnvelopeSignature(approverEntry, opts.qorhubBin).thumbprint
+        : null
+    ),
+    independent_reviewer: summarizeReceipt(
+      independentReviewerEntry,
+      independentReviewerEntry
+        ? checkEnvelopeSignature(independentReviewerEntry, opts.qorhubBin)
+            .thumbprint
+        : null
+    ),
+    taint: taint.details,
   };
 }
