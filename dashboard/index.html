@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QorHub Factory · Gate Output Viewer</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="atmosphere" aria-hidden="true">
+      <div class="grid-field"></div>
+      <div class="aurora"></div>
+      <div class="scan"></div>
+    </div>
+    <div class="shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow"><span class="live-dot"></span> QorHub Factory</p>
+          <h1>Operations console</h1>
+        </div>
+        <div class="topbar-meta">
+          <span class="badge viewer">READ-ONLY VIEWER</span>
+          <span class="badge warn">DOES NOT VERIFY SIGNATURES</span>
+        </div>
+      </header>
+
+      <p class="notice">
+        This static dashboard displays <code>qorhub-openfactory/gate-decision/v1</code>
+        output and optional receipts. It performs no cryptography and is not a
+        substitute for <code>qorhub-gate</code>.
+      </p>
+
+      <section class="toolbar">
+        <label class="file-load">
+          Load gate JSON
+          <input id="file-input" type="file" accept="application/json,.json" />
+        </label>
+        <button id="reset-sample" type="button">Reload sample data</button>
+        <span id="source-label" class="mono">sample: dashboard/data/factory.json</span>
+      </section>
+
+      <section class="overview" id="overview"></section>
+
+      <div class="grid">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Release pipeline</h2>
+            <span class="hint">VERIFIED · BLOCKED · DRIFT</span>
+          </div>
+          <div id="pipeline" class="pipeline"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Trust events</h2>
+            <span class="hint">timeline from gate output</span>
+          </div>
+          <ol id="timeline" class="timeline"></ol>
+        </section>
+      </div>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Chain of custody</h2>
+          <span class="hint">click a node to inspect evidence</span>
+        </div>
+        <div id="chain" class="chain"></div>
+        <div id="inspector" class="inspector"></div>
+      </section>
+    </div>
+
+    <script src="./data/sample-data.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>

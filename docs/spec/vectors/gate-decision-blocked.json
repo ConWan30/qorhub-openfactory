@@ -1,0 +1,143 @@
+{
+  "schema_version": "qorhub-openfactory/gate-decision/v1",
+  "status": "FAIL_CLOSED_BLOCK",
+  "decision": "BLOCKED",
+  "verdict": "not ready",
+  "exit_code": 1,
+  "reason_codes": [
+    "FAIL_MISSING_REVIEWER_RECEIPT"
+  ],
+  "missing_proof": [
+    "reviewer_receipt",
+    "builder_or_reviewer_receipt"
+  ],
+  "head_sha": "33e161eee38e3eea37640cc2d649d98b79b2eb62",
+  "tree_sha256": "e3766fffaa3782896bb56a41474eef93001b72a694768f3f18b996a9b418b8a1",
+  "policy_source": "/tmp/qorhub-of-test-JH1kwn/repo/.qorhub/sod-policy.json",
+  "checks": {
+    "builder_receipt_valid": true,
+    "reviewer_receipt_valid": false,
+    "distinct_signers": false,
+    "handover_receipt_consistency": false,
+    "policy_seats_allowed": false
+  },
+  "policies": [
+    {
+      "id": "builder_receipt_valid",
+      "result": "pass",
+      "reason": "Builder receipt signature and snapshot match",
+      "missing": [],
+      "details": null
+    },
+    {
+      "id": "reviewer_receipt_valid",
+      "result": "fail",
+      "reason": "FAIL_MISSING_REVIEWER_RECEIPT",
+      "missing": [
+        "reviewer_receipt"
+      ],
+      "details": null
+    },
+    {
+      "id": "distinct_signers",
+      "result": "fail",
+      "reason": "Cannot compare signers because a required receipt is missing",
+      "missing": [
+        "builder_or_reviewer_receipt"
+      ],
+      "details": null
+    },
+    {
+      "id": "handover_receipt_consistency",
+      "result": "fail",
+      "reason": "Cannot check handover consistency without both receipts",
+      "missing": [
+        "builder_or_reviewer_receipt"
+      ],
+      "details": null
+    },
+    {
+      "id": "policy_seats_allowed",
+      "result": "fail",
+      "reason": "Cannot check seat authorization without valid builder and reviewer receipts",
+      "missing": [
+        "builder_or_reviewer_receipt"
+      ],
+      "details": null
+    },
+    {
+      "id": "model_diversity",
+      "result": "skip",
+      "reason": "Policy does not require model-family or model-vendor diversity",
+      "missing": [],
+      "details": {
+        "builder": {
+          "family": "claude",
+          "vendor": "anthropic"
+        },
+        "reviewer": null,
+        "approver": null,
+        "required": {
+          "reviewer_family": false,
+          "reviewer_vendor": false,
+          "approver_family": false,
+          "approver_vendor": false
+        }
+      }
+    },
+    {
+      "id": "taint_gating",
+      "result": "skip",
+      "reason": "Policy does not enable untrusted-input taint tracking",
+      "missing": [],
+      "details": null
+    },
+    {
+      "id": "delegation_valid",
+      "result": "skip",
+      "reason": "Policy does not require signed delegation capabilities",
+      "missing": [],
+      "details": null
+    },
+    {
+      "id": "intent_reverification",
+      "result": "skip",
+      "reason": "Policy does not require request-to-release intent re-verification",
+      "missing": [],
+      "details": null
+    }
+  ],
+  "builder": {
+    "source": "refs/qorhub/outbox/claude-builder:dash-missing-builder.json",
+    "seat": "claude-builder",
+    "run_id": "dash-missing",
+    "role": "builder",
+    "key_thumbprint": "qorkey:sha256:2e8d9114d28d489f38dad7bea413cae9499e044923b9a96fde9403b68f38eeae",
+    "verdict": "built",
+    "head_sha": "33e161eee38e3eea37640cc2d649d98b79b2eb62",
+    "tree_sha256": "e3766fffaa3782896bb56a41474eef93001b72a694768f3f18b996a9b418b8a1",
+    "schema_version": "qorhub-openfactory/receipt/v2",
+    "model": {
+      "family": "claude",
+      "vendor": "anthropic"
+    }
+  },
+  "reviewer": null,
+  "approver": null,
+  "independent_reviewer": null,
+  "taint": {
+    "policy": {
+      "enabled": false,
+      "require_disclosure": false,
+      "require_extra_review_when_tainted": false,
+      "require_human_approval_when_tainted": false,
+      "require_model_diverse_review_when_tainted": false
+    },
+    "builder": null,
+    "reviewer": null,
+    "independent_reviewer": null,
+    "effective_tainted": false,
+    "sources": []
+  },
+  "verifier": null
+}

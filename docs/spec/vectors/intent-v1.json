@@ -1,0 +1,13 @@
+{
+  "schema_version": "qorhub-openfactory/intent/v1",
+  "request": "Upgrade v to 2",
+  "acceptance_criteria": "app.js exports v = 2",
+  "acceptance_checks": [
+    {
+      "id": "app-v2",
+      "type": "file_equals",
+      "path": "app.js",
+      "content": "export const v = 2;\n"
+    }
+  ]
+}

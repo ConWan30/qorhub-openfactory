@@ -12,6 +12,9 @@ This repository is also the first data source for a QorHub Factory control
 plane: model-diverse review, signed taint tracking, narrowing delegation,
 and request-to-release re-verification. Existing v1 receipts still verify.
 
+- Read-only dashboard: [dashboard/](./dashboard/) ([how to open](./dashboard/README.md))
+- Open specification: [docs/spec/](./docs/spec/)
+
 ## Run the demo
 
 Install Git, Node.js 18+ with npm, and QorHub 2.0.0-rc.3. Put `qorhub` on
@@ -125,6 +128,18 @@ A missing receipt branch fails the fetch. If receipts arrive late, rerun
 the check. Each new head needs fresh signatures and its own receipt branch.
 Exclude `qorhub-receipts/**` from unrelated push-triggered deployment jobs.
 The export command does not push anything or include earlier outbox history.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`.
+
+- The `test` job installs the pinned QorHub CLI, runs `npm test`, and runs the signed-review demo.
+- The `gate` job fetches any `refs/qorhub/outbox/*` receipts and the `qorhub-receipts/<head>` export branch, then runs `scripts/ci-gate.mjs`.
+- When receipts or `.qorhub/sod-policy.json` are present, the gate is fail-closed and `ConWan30/qorhub-action@v1` repeats the classic separation-of-duties check against the base policy.
+- When neither receipts nor policy exist, the change is treated as a human pull request. CI writes a `SKIPPED` gate-decision JSON, uploads it as the `qorhub-gate-decision` artifact, and does not fail the check.
+- The workflow always uploads `qorhub-gate --json` / skip output and writes a short job summary.
+
+Human pull requests against this adapter repository have no agent receipts. Consuming projects that require signed handoffs should commit `.qorhub/sod-policy.json` on `main` and publish receipts; missing proof then blocks the merge.
 
 ## Running the Test Suite
 
@@ -240,6 +255,21 @@ See `templates/sod-policy.factory.json.example` and
 5. If the builder consumed a PR comment, an independent reviewer and a human approver also sign.
 6. The verifier re-runs the acceptance checks and signs the observed results.
 7. `qorhub-gate --json` returns `PASS` only when every enabled policy matches the current tree.
+
+## Dashboard and specification
+
+The [Factory dashboard](./dashboard/README.md) is a static, read-only viewer
+of `gate-decision/v1` JSON. It ships with sample data from the demo and does
+not verify signatures. Open it with:
+
+```bash
+python3 -m http.server 4173 --directory dashboard
+```
+
+The [open specification](./docs/spec/SPEC.md) defines receipt, capability,
+intent, policy, and gate-decision formats, JSON Schemas, failure codes,
+in-toto/DSSE mapping, and conformance rules. `npm test` validates the
+schemas against the published test vectors.
 
 ## Honest Limits
 

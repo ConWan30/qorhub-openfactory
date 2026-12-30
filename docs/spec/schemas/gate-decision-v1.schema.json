@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qorhub.dev/schemas/openfactory/gate-decision-v1.json",
+  "title": "qorhub-openfactory/gate-decision/v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "status",
+    "decision",
+    "verdict",
+    "exit_code",
+    "reason_codes",
+    "missing_proof",
+    "checks",
+    "policies"
+  ],
+  "properties": {
+    "schema_version": { "const": "qorhub-openfactory/gate-decision/v1" },
+    "status": { "type": "string" },
+    "decision": { "type": "string", "enum": ["PASS", "BLOCKED", "SKIPPED"] },
+    "verdict": { "type": "string" },
+    "exit_code": { "type": "integer" },
+    "reason_codes": { "type": "array", "items": { "type": "string" } },
+    "missing_proof": { "type": "array", "items": { "type": "string" } },
+    "head_sha": { "type": ["string", "null"] },
+    "tree_sha256": { "type": ["string", "null"] },
+    "policy_source": { "type": ["string", "null"] },
+    "checks": { "type": "object" },
+    "policies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "result"],
+        "properties": {
+          "id": { "type": "string" },
+          "result": { "type": "string", "enum": ["pass", "fail", "skip"] },
+          "reason": { "type": ["string", "null"] },
+          "missing": { "type": "array" },
+          "details": {}
+        }
+      }
+    }
+  }
+}

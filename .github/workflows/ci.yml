@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install verified Linux x86_64 QorHub CLI
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o qorhub.tar.gz https://github.com/ConWan30/qorhub/releases/download/v2.0.0-rc.3/qorhub-linux-x86_64.tar.gz
+          echo 'b1c1d646f92f97e3295506acc4eac9c25ed86c190b27f27fbeb523ac8ff4fb5e  qorhub.tar.gz' | sha256sum -c -
+          tar -xzf qorhub.tar.gz qorhub
+          echo "QORHUB_BIN=$RUNNER_TEMP/qorhub" >> "$GITHUB_ENV"
+
+      - name: Run the test suite
+        run: npm test
+
+      - name: Run the signed-review demo
+        run: npm run demo
+
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install verified Linux x86_64 QorHub CLI
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o qorhub.tar.gz https://github.com/ConWan30/qorhub/releases/download/v2.0.0-rc.3/qorhub-linux-x86_64.tar.gz
+          echo 'b1c1d646f92f97e3295506acc4eac9c25ed86c190b27f27fbeb523ac8ff4fb5e  qorhub.tar.gz' | sha256sum -c -
+          tar -xzf qorhub.tar.gz qorhub
+          echo "QORHUB_BIN=$RUNNER_TEMP/qorhub" >> "$GITHUB_ENV"
+
+      - name: Fetch agent receipt refs when they exist
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git fetch --no-tags origin 'refs/qorhub/outbox/*:refs/qorhub/outbox/*' || true
+          git fetch --no-tags origin "refs/heads/qorhub-receipts/${HEAD_SHA}:refs/qorhub/outbox/ci" || true
+
+      - name: Evaluate the QorHub gate
+        id: gate
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: |
+          POLICY_REF_ARGS=()
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch --no-tags origin "$BASE_SHA"
+            POLICY_REF_ARGS=(--policy-ref "$BASE_SHA")
+          fi
+          node scripts/ci-gate.mjs --cwd "$PWD" --qorhub-bin "$QORHUB_BIN" --out qorhub-gate-decision.json "${POLICY_REF_ARGS[@]}"
+
+      - name: Upload gate decision JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qorhub-gate-decision
+          path: qorhub-gate-decision.json
+          if-no-files-found: error
+
+      - name: Run qorhub-action when agent receipts are present
+        if: ${{ hashFiles('qorhub-gate-decision.json') != '' }}
+        env:
+          DECISION: qorhub-gate-decision.json
+        run: |
+          decision=$(node -e "const r=require('./qorhub-gate-decision.json'); process.stdout.write(r.decision)")
+          echo "Local gate decision: $decision"
+          if [ "$decision" = "SKIPPED" ]; then
+            echo "Skipping ConWan30/qorhub-action because this change has no agent receipts."
+            exit 0
+          fi
+          echo "Agent receipts detected; the reusable action will run next."
+
+      - name: Independent SoD check with qorhub-action
+        if: ${{ github.event_name == 'pull_request' }}
+        id: action-needed
+        run: |
+          decision=$(node -e "const r=require('./qorhub-gate-decision.json'); process.stdout.write(r.decision)")
+          if [ "$decision" = "SKIPPED" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: ConWan30/qorhub-action@v1
+        if: ${{ github.event_name == 'pull_request' && steps.action-needed.outputs.run == 'true' }}
+        with:
+          policy-ref: ${{ github.event.pull_request.base.sha }}
+          qorhub-bin: ${{ env.QORHUB_BIN }}
+          write-summary: "true"

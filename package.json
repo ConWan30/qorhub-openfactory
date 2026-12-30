@@ -17,6 +17,8 @@
   },
   "scripts": {
     "demo": "node demo/run.mjs",
+    "dashboard:sample": "node dashboard/generate-sample.mjs",
+    "dashboard": "python3 -m http.server 4173 --directory dashboard",
     "test": "node --test test/*.test.mjs"
   },
   "keywords": [

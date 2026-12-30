@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qorhub.dev/schemas/openfactory/envelope-v1.json",
+  "title": "qorhub-openfactory/envelope/v1",
+  "type": "object",
+  "required": ["schema_version", "payload", "signature"],
+  "properties": {
+    "schema_version": { "const": "qorhub-openfactory/envelope/v1" },
+    "payload": { "type": "object" },
+    "handover_text": { "type": "string" },
+    "signature": {
+      "type": "object",
+      "required": ["algorithm", "public_key_b64", "key_thumbprint", "signature_b64"],
+      "properties": {
+        "algorithm": { "const": "ml-dsa-65" },
+        "public_key_b64": { "type": "string", "minLength": 1 },
+        "key_thumbprint": { "type": "string", "pattern": "^qorkey:sha256:[0-9a-f]{64}$" },
+        "signature_b64": { "type": "string", "minLength": 1 }
+      }
+    },
+    "payloadType": { "type": "string" },
+    "payload_b64": { "type": "string" },
+    "signatures": { "type": "array" }
+  }
+}

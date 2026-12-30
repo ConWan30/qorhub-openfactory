@@ -1,0 +1,147 @@
+{
+  "schema_version": "qorhub-openfactory/gate-decision/v1",
+  "status": "CRYPTOGRAPHIC_CHAIN_VALID_UNANCHORED",
+  "decision": "PASS",
+  "verdict": "ready",
+  "exit_code": 0,
+  "reason_codes": [],
+  "missing_proof": [],
+  "head_sha": "a7b1f1d451f235424e89f22df54b3475a11bca68",
+  "tree_sha256": "81c06450ffbb82ee5115a3dae41b5e812d4a5c16dc738cf0bfa4d7f5835d547a",
+  "policy_source": "/tmp/qorhub-of-test-AixO98/repo/.qorhub/sod-policy.json",
+  "checks": {
+    "builder_receipt_valid": true,
+    "reviewer_receipt_valid": true,
+    "distinct_signers": true,
+    "handover_receipt_consistency": true,
+    "policy_seats_allowed": true
+  },
+  "policies": [
+    {
+      "id": "builder_receipt_valid",
+      "result": "pass",
+      "reason": "Builder receipt signature and snapshot match",
+      "missing": [],
+      "details": null
+    },
+    {
+      "id": "reviewer_receipt_valid",
+      "result": "pass",
+      "reason": "Reviewer receipt signature, snapshot, and ready verdict match",
+      "missing": [],
+      "details": null
+    },
+    {
+      "id": "distinct_signers",
+      "result": "pass",
+      "reason": "Builder and reviewer used distinct signing keys",
+      "missing": [],
+      "details": null
+    },
+    {
+      "id": "handover_receipt_consistency",
+      "result": "pass",
+      "reason": "Handover text digests match the signed receipts",
+      "missing": [],
+      "details": null
+    },
+    {
+      "id": "policy_seats_allowed",
+      "result": "pass",
+      "reason": "Builder and reviewer seats and keys are authorized by policy",
+      "missing": [],
+      "details": null
+    },
+    {
+      "id": "model_diversity",
+      "result": "skip",
+      "reason": "Policy does not require model-family or model-vendor diversity",
+      "missing": [],
+      "details": {
+        "builder": {
+          "family": "claude",
+          "vendor": "anthropic"
+        },
+        "reviewer": {
+          "family": "codex",
+          "vendor": "openai"
+        },
+        "approver": null,
+        "required": {
+          "reviewer_family": false,
+          "reviewer_vendor": false,
+          "approver_family": false,
+          "approver_vendor": false
+        }
+      }
+    },
+    {
+      "id": "taint_gating",
+      "result": "skip",
+      "reason": "Policy does not enable untrusted-input taint tracking",
+      "missing": [],
+      "details": null
+    },
+    {
+      "id": "delegation_valid",
+      "result": "skip",
+      "reason": "Policy does not require signed delegation capabilities",
+      "missing": [],
+      "details": null
+    },
+    {
+      "id": "intent_reverification",
+      "result": "skip",
+      "reason": "Policy does not require request-to-release intent re-verification",
+      "missing": [],
+      "details": null
+    }
+  ],
+  "builder": {
+    "source": "refs/qorhub/outbox/claude-builder:dash-verified-builder.json",
+    "seat": "claude-builder",
+    "run_id": "dash-verified",
+    "role": "builder",
+    "key_thumbprint": "qorkey:sha256:06d70f4e2fa9b4ac5d01095db2761589b73326d6e95b4e4597be88249fef3b01",
+    "verdict": "built",
+    "head_sha": "a7b1f1d451f235424e89f22df54b3475a11bca68",
+    "tree_sha256": "81c06450ffbb82ee5115a3dae41b5e812d4a5c16dc738cf0bfa4d7f5835d547a",
+    "schema_version": "qorhub-openfactory/receipt/v2",
+    "model": {
+      "family": "claude",
+      "vendor": "anthropic"
+    }
+  },
+  "reviewer": {
+    "source": "refs/qorhub/outbox/codex-reviewer:dash-verified-reviewer.json",
+    "seat": "codex-reviewer",
+    "run_id": "dash-verified",
+    "role": "reviewer",
+    "key_thumbprint": "qorkey:sha256:e36e9b125906f683a540b5e6e026922b35b85363a6c89cfa59c1fe14e1f53886",
+    "verdict": "ready",
+    "head_sha": "a7b1f1d451f235424e89f22df54b3475a11bca68",
+    "tree_sha256": "81c06450ffbb82ee5115a3dae41b5e812d4a5c16dc738cf0bfa4d7f5835d547a",
+    "schema_version": "qorhub-openfactory/receipt/v2",
+    "model": {
+      "family": "codex",
+      "vendor": "openai"
+    }
+  },
+  "approver": null,
+  "independent_reviewer": null,
+  "taint": {
+    "policy": {
+      "enabled": false,
+      "require_disclosure": false,
+      "require_extra_review_when_tainted": false,
+      "require_human_approval_when_tainted": false,
+      "require_model_diverse_review_when_tainted": false
+    },
+    "builder": null,
+    "reviewer": null,
+    "independent_reviewer": null,
+    "effective_tainted": false,
+    "sources": []
+  },
+  "verifier": null
+}
