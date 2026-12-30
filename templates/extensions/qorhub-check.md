@@ -25,6 +25,7 @@ qorhub-gate --json
 7. **Taint gating (optional):** Tainted work needs the extra review, human approval, or model-diverse review named by policy.
 8. **Delegation (optional):** Every receipt stays inside a signed, unexpired, non-widening capability chain.
 9. **Intent re-verification (optional):** Intent digest, chain of custody, and independent re-run checks all match.
+10. **Test integrity (optional):** Protected tests and configs match the signed base lock, or a valid independent test-change exception covers the exact resulting digests.
 
 ## Failure Behavior
 

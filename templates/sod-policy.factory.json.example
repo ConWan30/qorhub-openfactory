@@ -17,6 +17,13 @@
   "require_intent_reverification": true,
   "require_passport": false,
   "emit_stamps": false,
+  "require_test_integrity": false,
+  "test_integrity": {
+    "protected_paths": ["test/**", "tests/**", "**/*.test.*", "**/*.spec.*"],
+    "config_paths": ["package.json", "pytest.ini", "pyproject.toml", "eslint.config.*", "tsconfig.json"],
+    "lock_path": ".qorhub/test-lock.json",
+    "exception_path": ".qorhub/test-exception.json"
+  },
   "delegators": {
     "human-root": {
       "roles": ["delegator"],

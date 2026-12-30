@@ -38,9 +38,15 @@ describe("open specification schemas and vectors", () => {
     ["stamp-v0.schema.json", "vectors/stamp-v0.json", true],
     ["stamp-book-v0.schema.json", "vectors/stamp-book-v0.json", true],
     ["reputation-v0.schema.json", "vectors/reputation-v0.json", true],
+    ["envelope-v1.schema.json", "vectors/test-lock-v1.json", true],
+    ["test-lock-v1.schema.json", "vectors/test-lock-v1.json", true],
+    ["envelope-v1.schema.json", "vectors/test-exception-v1.json", true],
+    ["test-exception-v1.schema.json", "vectors/test-exception-v1.json", true],
     ["receipt-v2.schema.json", "vectors/invalid-receipt-v2.json", false],
     ["gate-decision-v1.schema.json", "vectors/invalid-gate-decision.json", false],
     ["passport-v0.schema.json", "vectors/invalid-passport-v0.json", false],
+    ["test-lock-v1.schema.json", "vectors/invalid-test-lock-v1.json", false],
+    ["test-exception-v1.schema.json", "vectors/invalid-test-exception-v1.json", false],
   ];
 
   for (const [schemaName, vectorName, shouldPass] of cases) {
@@ -49,7 +55,9 @@ describe("open specification schemas and vectors", () => {
       const value =
         (schemaName === "receipt-v2.schema.json" ||
           schemaName === "passport-v0.schema.json" ||
-          schemaName === "stamp-v0.schema.json") &&
+          schemaName === "stamp-v0.schema.json" ||
+          schemaName === "test-lock-v1.schema.json" ||
+          schemaName === "test-exception-v1.schema.json") &&
         vector.payload
           ? vector.payload
           : vector;

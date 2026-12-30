@@ -14,7 +14,8 @@
     "qorhub-keygen": "./bin/qorhub-keygen.mjs",
     "qorhub-delegate": "./bin/qorhub-delegate.mjs",
     "qorhub-intent": "./bin/qorhub-intent.mjs",
-    "qorhub-passport": "./bin/qorhub-passport.mjs"
+    "qorhub-passport": "./bin/qorhub-passport.mjs",
+    "qorhub-test-integrity": "./bin/qorhub-test-integrity.mjs"
   },
   "scripts": {
     "demo": "node demo/run.mjs",

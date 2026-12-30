@@ -66,3 +66,4 @@ In GitHub Actions:
 - Model-family diversity, taint labels, and capability scope are only as honest as the wrapper inputs and seat pins. The gate fail-closes on missing, mismatched, expired, widened, or re-verification-failed proof; it does not sandbox the agent OS process.
 - Intent acceptance checks may include commands. Keep `.qorhub/intent.json` on the protected base branch, the same way policy is pinned.
 - Agent Passport v0 binds a principal signature to an agent key and a root capability digest. It does not sandbox the agent, attest model weights, or anchor identity on chain. The reserved `ioid` field is empty until a later version. Hybrid Ed25519+ML-DSA is out of scope for v0.
+- Test integrity compares the worktree to a signed base lock. Keep `.qorhub/test-lock.json` on the protected base branch. A builder-signed test-change exception is rejected. Static skip and assertion scans are heuristic; the file digest is the fail-closed check.

@@ -1,7 +1,8 @@
 # QorHub Factory open specification
 
 Versioned formats for receipts, capabilities, intent, policy, gate
-decisions, and Agent Passport v0 statements, stamps, and reputation.
+decisions, Agent Passport v0 statements, stamps, reputation, and
+test-lock / test-change exception statements.
 
 - Normative text: [SPEC.md](./SPEC.md)
 - JSON Schemas: [schemas/](./schemas/)

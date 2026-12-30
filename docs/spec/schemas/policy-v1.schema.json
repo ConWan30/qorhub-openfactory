@@ -13,6 +13,9 @@
     "require_intent_reverification": { "type": "boolean" },
     "require_passport": { "type": "boolean" },
     "emit_stamps": { "type": "boolean" },
+    "require_test_integrity": { "type": "boolean" },
+    "test_integrity": { "type": "object" },
+    "test_exception_authors": { "type": "object" },
     "delegators": { "type": "object" },
     "principals": { "type": "object" },
     "seats": { "type": "object" }
