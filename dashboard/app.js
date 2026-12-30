@@ -110,28 +110,53 @@ function nodeState(release, node) {
   return "UNKNOWN";
 }
 
-function renderOverview() {
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function animateCount(el, target, suffix) {
+  if (prefersReducedMotion()) {
+    el.textContent = target + suffix;
+    return;
+  }
+  const start = performance.now();
+  const duration = 780;
+  function frame(now) {
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = Math.round(target * eased) + suffix;
+    if (t < 1) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+function renderOverview(animate) {
   const counts = overviewCounts(state.bundle.releases || []);
-  document.getElementById("overview").innerHTML = [
-    ["Agents", counts.agents],
-    ["Signed tasks", counts.signed],
-    ["Blocked", counts.blocked],
-    ["Verified %", counts.verifiedPct + "%"],
-  ]
+  const cards = [
+    ["Agents", counts.agents, ""],
+    ["Signed tasks", counts.signed, ""],
+    ["Blocked", counts.blocked, ""],
+    ["Verified", counts.verifiedPct, "%"],
+  ];
+  document.getElementById("overview").innerHTML = cards
     .map(
-      ([label, value]) =>
-        `<article class="stat"><div class="label">${label}</div><div class="value">${value}</div></article>`
+      ([label, value, suffix], index) =>
+        `<article class="stat" style="--i:${index}"><div class="label">${label === "Verified" ? "Verified %" : label}</div><div class="value" data-target="${value}" data-suffix="${suffix}">${animate ? "0" + suffix : value + suffix}</div></article>`
     )
     .join("");
+  if (!animate) return;
+  document.querySelectorAll(".stat .value").forEach((el) => {
+    animateCount(el, Number(el.dataset.target), el.dataset.suffix || "");
+  });
 }
 
 function renderPipeline() {
   const root = document.getElementById("pipeline");
   root.innerHTML = (state.bundle.releases || [])
-    .map((release) => {
+    .map((release, index) => {
       const status = pipelineStatus(release.decision || {});
       const active = release.id === state.selectedId ? " active" : "";
-      return `<article class="release${active}" data-id="${release.id}">
+      return `<article class="release${active}" data-id="${release.id}" style="--i:${index}">
         <div class="row"><strong>${release.title}</strong><span class="status ${status}">${status}</span></div>
         <div class="muted mono">${release.decision?.head_sha || "no head"}</div>
       </article>`;
@@ -140,7 +165,7 @@ function renderPipeline() {
   root.querySelectorAll(".release").forEach((el) => {
     el.addEventListener("click", () => {
       state.selectedId = el.dataset.id;
-      render();
+      render(false);
     });
   });
 }
@@ -164,17 +189,20 @@ function renderTimeline() {
     });
   }
   document.getElementById("timeline").innerHTML = events
-    .map((event) => `<li><div class="when">${event.when || "unspecified"}</div><div>${event.text}</div></li>`)
+    .map(
+      (event, index) =>
+        `<li style="--i:${index}"><div class="when">${event.when || "unspecified"}</div><div>${event.text}</div></li>`
+    )
     .join("");
 }
 
 function renderChain() {
   const release = selectedRelease();
   const root = document.getElementById("chain");
-  root.innerHTML = CHAIN.map((node, index) => {
+  root.innerHTML = `<span class="flow" aria-hidden="true"></span>` + CHAIN.map((node, index) => {
     const active = node === state.selectedNode ? " active" : "";
     const arrow = index < CHAIN.length - 1 ? `<span class="arrow">→</span>` : "";
-    return `<button class="node${active}" data-node="${node}" type="button">
+    return `<button class="node${active}" data-node="${node}" type="button" style="--i:${index}">
       <div class="role">${node.replaceAll("_", " ")}</div>
       <div class="state">${nodeState(release, node)}</div>
     </button>${arrow}`;
@@ -182,7 +210,7 @@ function renderChain() {
   root.querySelectorAll(".node").forEach((el) => {
     el.addEventListener("click", () => {
       state.selectedNode = el.dataset.node;
-      render();
+      render(false);
     });
   });
 }
@@ -244,7 +272,8 @@ function renderInspector() {
       ? `<p class="status ${status}">Missing proof: ${(decision.missing_proof || []).join(", ") || "see reason codes"}</p>`
       : "";
 
-  document.getElementById("inspector").innerHTML = `
+  const inspector = document.getElementById("inspector");
+  inspector.innerHTML = `
     <h3>Evidence inspector</h3>
     ${missing}
     <dl class="kv">${rows.join("")}</dl>
@@ -257,24 +286,32 @@ function renderInspector() {
       <pre>${JSON.stringify(decision, null, 2)}</pre>
     </details>
   `;
+  inspector.style.animation = "none";
+  void inspector.offsetWidth;
+  inspector.style.animation = "";
 }
 
-function render() {
+function render(animateIntro) {
   if (!state.selectedId && state.bundle.releases[0]) {
     state.selectedId = state.bundle.releases[0].id;
   }
-  renderOverview();
+  if (animateIntro) document.body.classList.remove("settled");
+  else document.body.classList.add("settled");
+  renderOverview(animateIntro);
   renderPipeline();
   renderTimeline();
   renderChain();
   renderInspector();
+  if (animateIntro) {
+    window.setTimeout(() => document.body.classList.add("settled"), 1400);
+  }
 }
 
 function loadBundle(raw, sourceLabel) {
   state.bundle = normalizeBundle(raw);
   state.selectedId = state.bundle.releases[0]?.id || null;
   document.getElementById("source-label").textContent = sourceLabel;
-  render();
+  render(true);
 }
 
 document.getElementById("file-input").addEventListener("change", async (event) => {

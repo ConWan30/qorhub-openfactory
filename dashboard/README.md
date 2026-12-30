@@ -17,6 +17,8 @@ The page also works from `dashboard/index.html` via `file://` because the
 sample bundle is embedded in `dashboard/data/sample-data.js`.
 
 No build step is required. This is a static site: HTML, CSS, and JavaScript.
+Motion is CSS and a short count-up. Browsers that request reduced motion
+get the same layout without animation.
 
 ## Sample data
 
