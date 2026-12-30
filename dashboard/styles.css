@@ -148,7 +148,6 @@ button:hover, .file-load:hover { border-color: var(--cyan); color: var(--cyan); 
 .policy-row.pass { color: var(--emerald); }
 .policy-row.fail { color: var(--red); }
 .policy-row.skip { color: var(--muted); }
-.timeline { max-height: 640px; overflow: auto; }
 details { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 pre { white-space: pre-wrap; background: #0b0f14; padding: 12px; overflow: auto; max-height: 320px; }
 
