@@ -76,6 +76,8 @@ export function loadPolicy(cwd, opts = {}) {
     parsed.require_delegation = parsed.require_delegation === true;
     parsed.require_intent_reverification =
       parsed.require_intent_reverification === true;
+    parsed.require_passport = parsed.require_passport === true;
+    parsed.emit_stamps = parsed.emit_stamps === true;
     return { ok: true, source, policy: parsed };
   } catch (err) {
     return { ok: false, source, error: `Invalid JSON: ${err.message}` };

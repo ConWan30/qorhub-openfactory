@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qorhub.dev/schemas/openfactory/stamp-book-v0.json",
+  "title": "qorhub-openfactory/stamp-book/v0",
+  "type": "object",
+  "required": ["schema_version", "agent_thumbprint", "passport_digest", "stamps"],
+  "properties": {
+    "schema_version": { "const": "qorhub-openfactory/stamp-book/v0" },
+    "agent_thumbprint": { "type": "string", "pattern": "^qorkey:sha256:[0-9a-f]{64}$" },
+    "passport_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "stamps": { "type": "array" }
+  }
+}

@@ -32,15 +32,25 @@ describe("open specification schemas and vectors", () => {
     ["policy-v1.schema.json", "vectors/policy-v1.json", true],
     ["gate-decision-v1.schema.json", "vectors/gate-decision-pass.json", true],
     ["gate-decision-v1.schema.json", "vectors/gate-decision-blocked.json", true],
+    ["envelope-v1.schema.json", "vectors/passport-v0.json", true],
+    ["passport-v0.schema.json", "vectors/passport-v0.json", true],
+    ["envelope-v1.schema.json", "vectors/stamp-v0.json", true],
+    ["stamp-v0.schema.json", "vectors/stamp-v0.json", true],
+    ["stamp-book-v0.schema.json", "vectors/stamp-book-v0.json", true],
+    ["reputation-v0.schema.json", "vectors/reputation-v0.json", true],
     ["receipt-v2.schema.json", "vectors/invalid-receipt-v2.json", false],
     ["gate-decision-v1.schema.json", "vectors/invalid-gate-decision.json", false],
+    ["passport-v0.schema.json", "vectors/invalid-passport-v0.json", false],
   ];
 
   for (const [schemaName, vectorName, shouldPass] of cases) {
     it(`${shouldPass ? "accepts" : "rejects"} ${vectorName}`, () => {
       const vector = readJson(vectorName);
       const value =
-        schemaName === "receipt-v2.schema.json" && vector.payload
+        (schemaName === "receipt-v2.schema.json" ||
+          schemaName === "passport-v0.schema.json" ||
+          schemaName === "stamp-v0.schema.json") &&
+        vector.payload
           ? vector.payload
           : vector;
       const result = validateSchema(schema(schemaName), value);
