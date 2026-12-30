@@ -107,9 +107,11 @@ export function checkEnvelopeSignature(entry, qorhubBin) {
     return { ok: false, reason: "FAIL_INVALID_SIGNATURE", thumbprint: null };
   }
   const recomputedThumbprint = computeKeyThumbprint(public_key_b64);
+  const payloadSigner =
+    env.payload.signer_thumbprint || env.payload.issuer_thumbprint;
   if (
     recomputedThumbprint !== key_thumbprint ||
-    recomputedThumbprint !== env.payload.signer_thumbprint
+    recomputedThumbprint !== payloadSigner
   ) {
     return {
       ok: false,

@@ -12,6 +12,14 @@ import {
   isSupportedReceiptSchema,
 } from "./receipt.mjs";
 import { evaluateTaint } from "./taint.mjs";
+import {
+  actionsWithinCapability,
+  extractDelegation,
+  findCapabilityForSeat,
+  indexCapabilities,
+  loadCapabilities,
+  verifyCapabilityChain,
+} from "./delegation.mjs";
 
 export const STATUS_PASS = "CRYPTOGRAPHIC_CHAIN_VALID_UNANCHORED";
 export const STATUS_BLOCK = "FAIL_CLOSED_BLOCK";
@@ -436,6 +444,103 @@ export function evaluateGate(opts = {}) {
     );
   }
 
+  if (policyRes.ok && policyRes.policy.require_delegation) {
+    const nowMs = opts.now ? Date.parse(opts.now) : Date.now();
+    const capabilityEntries = loadCapabilities({
+      cwd,
+      capabilitiesDir: opts.capabilitiesDir,
+    });
+    const byDigest = indexCapabilities(capabilityEntries);
+    const roleEntries = [
+      ["builder", builderEntry, builderThumbprint],
+      ["reviewer", reviewerEntry, reviewerThumbprint],
+    ];
+    if (independentReviewerEntry) {
+      roleEntries.push([
+        "independent_reviewer",
+        independentReviewerEntry,
+        checkEnvelopeSignature(independentReviewerEntry, opts.qorhubBin).thumbprint,
+      ]);
+    }
+    if (approverEntry) {
+      roleEntries.push([
+        "approver",
+        approverEntry,
+        checkEnvelopeSignature(approverEntry, opts.qorhubBin).thumbprint,
+      ]);
+    }
+
+    const delegationDetails = {};
+    const delegationReasons = [];
+    const delegationMissing = [];
+    for (const [role, entry, thumbprint] of roleEntries) {
+      if (!entry) {
+        delegationReasons.push("FAIL_DELEGATION_MISSING");
+        delegationMissing.push(`${role}_capability`);
+        continue;
+      }
+      const declared = extractDelegation(entry.envelope.payload);
+      const leaf =
+        (declared?.capability_digest && byDigest.get(declared.capability_digest)) ||
+        findCapabilityForSeat(
+          capabilityEntries,
+          entry.envelope.payload.seat,
+          thumbprint,
+          nowMs
+        );
+      const verified = verifyCapabilityChain({
+        leafEntry: leaf,
+        byDigest,
+        policy: policyRes.policy,
+        qorhubBin: opts.qorhubBin,
+        nowMs,
+      });
+      delegationDetails[role] = verified;
+      for (const code of verified.reasons) delegationReasons.push(code);
+      for (const item of verified.missing) delegationMissing.push(item);
+      if (verified.ok) {
+        if (
+          declared?.capability_digest &&
+          declared.capability_digest !== verified.chain[0]?.digest
+        ) {
+          delegationReasons.push("FAIL_DELEGATION_CHAIN_BROKEN");
+        }
+        const actionReasons = actionsWithinCapability(
+          entry.envelope.payload.predicate?.actions,
+          entry.envelope.payload.predicate?.tools,
+          verified.leaf
+        );
+        for (const code of actionReasons) delegationReasons.push(code);
+        const receiptTs = Date.parse(entry.envelope.payload.timestamp_utc);
+        if (Number.isFinite(receiptTs) && receiptTs > Date.parse(verified.leaf.expires_utc)) {
+          delegationReasons.push("FAIL_DELEGATION_EXPIRED");
+        }
+      }
+    }
+
+    checks.delegation_valid = delegationReasons.length === 0;
+    for (const code of delegationReasons) reasonCodes.add(code);
+    addPolicy(
+      policies,
+      "delegation_valid",
+      checks.delegation_valid ? "pass" : "fail",
+      checks.delegation_valid
+        ? "Every receipt falls within a signed, unexpired, non-widening capability chain"
+        : Array.from(new Set(delegationReasons)).join(", "),
+      {
+        missing: Array.from(new Set(delegationMissing)),
+        details: delegationDetails,
+      }
+    );
+  } else {
+    addPolicy(
+      policies,
+      "delegation_valid",
+      "skip",
+      "Policy does not require signed delegation capabilities"
+    );
+  }
+
   const requiredChecks = [
     "builder_receipt_valid",
     "reviewer_receipt_valid",
@@ -451,6 +556,7 @@ export function evaluateGate(opts = {}) {
   if (checks.approver_receipt_valid !== undefined) {
     requiredChecks.push("approver_receipt_valid");
   }
+  if (checks.delegation_valid !== undefined) requiredChecks.push("delegation_valid");
 
   const allPassed =
     requiredChecks.every((name) => checks[name] === true) && reasonCodes.size === 0;

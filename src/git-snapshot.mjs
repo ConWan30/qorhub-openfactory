@@ -109,9 +109,9 @@ export function readFileFromGitRef(cwd, gitRef, relPath) {
  *   refs/qorhub/outbox/<seat>
  * Never touches the working tree, staging index, or code PR branch.
  */
-export function writeReceiptToGitRef(cwd, seat, filename, envelope) {
+export function writeEnvelopeToGitRef(cwd, refPrefix, seat, filename, envelope) {
   validateSeatName(seat);
-  const refName = `refs/qorhub/outbox/${seat}`;
+  const refName = `${refPrefix}/${seat}`;
   const parentCommit = runGit(["rev-parse", "--quiet", refName], {
     cwd,
     allowFail: true,
@@ -169,9 +169,23 @@ export function writeReceiptToGitRef(cwd, seat, filename, envelope) {
   return { refName, commitOid, blobOid, filename };
 }
 
-export function readReceiptsFromGitRefs(cwd) {
+export function writeReceiptToGitRef(cwd, seat, filename, envelope) {
+  return writeEnvelopeToGitRef(cwd, "refs/qorhub/outbox", seat, filename, envelope);
+}
+
+export function writeCapabilityToGitRef(cwd, seat, filename, envelope) {
+  return writeEnvelopeToGitRef(
+    cwd,
+    "refs/qorhub/capabilities",
+    seat,
+    filename,
+    envelope
+  );
+}
+
+export function readEnvelopesFromGitRefs(cwd, prefix) {
   const refsRaw =
-    runGit(["for-each-ref", "--format=%(refname)", "refs/qorhub/outbox/"], {
+    runGit(["for-each-ref", "--format=%(refname)", prefix], {
       cwd,
       allowFail: true,
     }) || "";
@@ -209,6 +223,14 @@ export function readReceiptsFromGitRefs(cwd) {
     }
   }
   return receipts;
+}
+
+export function readReceiptsFromGitRefs(cwd) {
+  return readEnvelopesFromGitRefs(cwd, "refs/qorhub/outbox/");
+}
+
+export function readCapabilitiesFromGitRefs(cwd) {
+  return readEnvelopesFromGitRefs(cwd, "refs/qorhub/capabilities/");
 }
 
 export function writeReceiptToDir(receiptsDir, seat, filename, envelope) {

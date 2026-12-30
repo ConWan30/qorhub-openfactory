@@ -10,6 +10,12 @@ import {
 } from "./git-snapshot.mjs";
 import { loadSeatKey, scrubAgentEnv, validateSeatName } from "./key-store.mjs";
 import { resolveModelIdentity } from "./model-diversity.mjs";
+import {
+  capabilityDigest,
+  extractDelegation,
+  findCapabilityForSeat,
+  loadCapabilities,
+} from "./delegation.mjs";
 import { loadPolicy } from "./policy.mjs";
 import {
   INTOTO_STATEMENT_V1,
@@ -25,6 +31,7 @@ import {
   isTaintedRecord,
   parseUntrustedSourceFlag,
 } from "./taint.mjs";
+import { diffPathDigests, observeWorkerActions, snapshotPathDigests } from "./worktree-actions.mjs";
 
 const WORKER_ROLES = new Set([
   "builder",
@@ -144,6 +151,8 @@ export function runWrappedWorker(opts) {
     finalCmd = finalCmd.replaceAll("{task}", escaped);
   }
 
+  const beforeDigests = snapshotPathDigests(cwd);
+
   const child = spawnSync(finalCmd, {
     cwd,
     env: childEnv,
@@ -193,6 +202,53 @@ export function runWrappedWorker(opts) {
     policy: policyRes.ok ? policyRes.policy : null,
   });
   if (taint) predicate.taint = taint;
+
+  const afterDigests = snapshotPathDigests(cwd);
+  const observed = observeWorkerActions(
+    role,
+    diffPathDigests(beforeDigests, afterDigests),
+    opts.tools || (opts.tool ? [opts.tool] : ["node"])
+  );
+  predicate.actions = observed.actions;
+  predicate.tools = observed.tools;
+  predicate.changed_paths = observed.changed_paths;
+
+  const capabilities = loadCapabilities({
+    cwd,
+    capabilitiesDir: opts.capabilitiesDir,
+  });
+  const leaf = opts.capabilityDigest
+    ? capabilities.find(
+        (entry) =>
+          entry.envelope && capabilityDigest(entry.envelope) === opts.capabilityDigest
+      )
+    : findCapabilityForSeat(
+        capabilities,
+        seat,
+        seatKey.key_thumbprint,
+        Date.now()
+      );
+  if (leaf) {
+    const chain = [];
+    let current = leaf;
+    const byDigest = new Map(
+      capabilities
+        .filter((e) => e.envelope?.payload)
+        .map((e) => [capabilityDigest(e.envelope), e])
+    );
+    while (current) {
+      const digest = capabilityDigest(current.envelope);
+      chain.unshift(digest);
+      const parentDigest = current.envelope.payload.parent_capability_digest;
+      current = parentDigest ? byDigest.get(parentDigest) : null;
+    }
+    predicate.delegation = {
+      capability_digest: capabilityDigest(leaf.envelope),
+      chain_digests: chain,
+    };
+  } else if (extractDelegation({ predicate })) {
+    // unreachable; kept for readability
+  }
 
   const payload = {
     schema_version: RECEIPT_SCHEMA_V2,

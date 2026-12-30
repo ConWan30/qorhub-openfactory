@@ -21,6 +21,9 @@ Options:
   --model-vendor <name>       Signed model vendor (e.g. anthropic, openai, google)
   --model-name <name>         Optional signed model name
   --untrusted-source <spec>   Repeatable taint source: type=<type>,digest=<sha256>[,uri=<uri>]
+  --tool <name>               Repeatable tool name recorded on the receipt
+  --capability <digest>       Capability digest authorizing this seat
+  --capabilities-dir <dir>    Read capabilities from a directory
   --help                      Show this help
 `);
 }
@@ -58,6 +61,13 @@ function parseArgs(argv) {
     } else if (arg === "--untrusted-source") {
       opts.untrustedSources = opts.untrustedSources || [];
       opts.untrustedSources.push(argv[++i]);
+    } else if (arg === "--tool") {
+      opts.tools = opts.tools || [];
+      opts.tools.push(argv[++i]);
+    } else if (arg === "--capability") {
+      opts.capabilityDigest = argv[++i];
+    } else if (arg === "--capabilities-dir") {
+      opts.capabilitiesDir = argv[++i];
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
