@@ -15,6 +15,8 @@ Options:
   --capabilities-dir <dir> Read capabilities from a directory
   --passports-dir <dir>  Read Agent Passport envelopes from a directory
   --intent-file <path>   Intent document (default: .qorhub/intent.json)
+  --test-lock <file>     Signed test-lock envelope
+  --test-exception <file> Signed test-change exception envelope
   --emit-stamps          Sign passport stamps for a VERIFIED decision
   --stamp-seat <seat>    Verifier seat that signs emitted stamps
   --stamps-dir <dir>     Write emitted stamps under this directory
@@ -45,6 +47,10 @@ function parseArgs(argv) {
       opts.passportsDir = argv[++i];
     } else if (arg === "--intent-file") {
       opts.intentFile = argv[++i];
+    } else if (arg === "--test-lock") {
+      opts.testLockFile = argv[++i];
+    } else if (arg === "--test-exception") {
+      opts.testExceptionFile = argv[++i];
     } else if (arg === "--emit-stamps") {
       opts.emitStamps = true;
     } else if (arg === "--stamp-seat") {

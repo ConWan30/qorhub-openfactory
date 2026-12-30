@@ -1,0 +1,13 @@
+{
+  "schema_version": "qorhub-openfactory/test-exception/v1",
+  "exception_id": "tex-invalid",
+  "signer_thumbprint": "qorkey:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "timestamp_utc": "2026-12-30T00:00:00.000Z",
+  "_type": "https://in-toto.io/Statement/v1",
+  "subject": [],
+  "predicateType": "https://qorhub.dev/attestation/openfactory-test-exception/v1",
+  "predicate": {
+    "signer_seat": "human-root",
+    "allowed_paths": []
+  }
+}

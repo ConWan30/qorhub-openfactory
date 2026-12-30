@@ -10,7 +10,8 @@ for ML-DSA-65 signatures and has no npm dependencies.
 
 This repository is also the first data source for a QorHub Factory control
 plane: model-diverse review, signed taint tracking, narrowing delegation,
-and request-to-release re-verification. Existing v1 receipts still verify.
+request-to-release re-verification, and an anti-cheat test integrity gate.
+Existing v1 receipts still verify.
 
 - Read-only dashboard: [dashboard/](./dashboard/) ([how to open](./dashboard/README.md))
 - Open specification: [docs/spec/](./docs/spec/)
@@ -247,6 +248,61 @@ the base branch, the same way policy is pinned. Missing verifier proof is
 See `templates/sod-policy.factory.json.example` and
 `templates/intent.json.example`.
 
+### 5. Anti-cheat test integrity
+
+Coding agents sometimes keep CI green by editing the tests that should
+catch a broken fix: rewriting assertions, adding `.skip` / `xit` /
+`pytest.mark.skip`, or loosening the test runner config. Re-running a
+weakened suite still passes. The Test Integrity Gate hashes the protected
+suite on the base commit and fail-closes if the candidate weakens it.
+
+```bash
+qorhub-test-integrity lock --signer-seat human-root --base-ref HEAD \
+  --out .qorhub/test-lock.json
+```
+
+The signed `test-lock/v1` envelope records each protected path, its
+SHA-256 digest, and baseline assertion/skip counts where those counts can
+be read statically. Pin the lock on `main` with the policy.
+
+```json
+"require_test_integrity": true,
+"test_integrity": {
+  "protected_paths": ["test/**", "**/*.test.*", "**/*.spec.*"],
+  "config_paths": ["package.json", "pytest.ini", "eslint.config.*"]
+}
+```
+
+When a legitimate change must update a test, an independent human or
+`test_author` seat signs a `test-exception/v1` that names the exact paths
+and resulting digests. The builder key cannot sign that exception.
+
+```bash
+qorhub-test-integrity exception --signer-seat human-root \
+  --path test/app.test.mjs \
+  --justification "Expected value changed with the public API" \
+  --out .qorhub/test-exception.json
+```
+
+`qorhub-gate --json` then emits a `test_integrity` policy row. A modified
+protected test fails with `FAIL_PROTECTED_TEST_MODIFIED`. An added skip
+fails with `FAIL_TEST_SKIP_INTRODUCED`. A dropped assertion fails with
+`FAIL_ASSERTION_COUNT_REDUCED`. A missing lock fails with
+`FAIL_TEST_LOCK_MISSING`. Policies that omit `require_test_integrity`
+keep the previous gate behavior.
+
+#### Worked example
+
+1. Commit the suite, policy, and a human-signed `.qorhub/test-lock.json` on `main`.
+2. The builder changes `app.js` and leaves `test/app.test.mjs` untouched.
+3. A distinct reviewer signs `Verdict: ready`.
+4. `qorhub-gate --json` returns `PASS` and `test_integrity: pass`.
+5. If the builder instead adds `it.skip` or deletes an assertion, the gate
+   returns `BLOCKED` even when the remaining tests still pass.
+6. If the API change requires a new assertion, `human-root` or
+   `test-author` signs an exception for that path and digest. The gate
+   then accepts that exact file content.
+
 ## Agent Passport v0
 
 An Agent Passport is a portable, verifiable credential an agent carries.
@@ -320,8 +376,9 @@ python3 -m http.server 4173 --directory dashboard
 ```
 
 The [open specification](./docs/spec/SPEC.md) defines receipt, capability,
-intent, policy, gate-decision, and Agent Passport v0 formats, JSON
-Schemas, failure codes, in-toto/DSSE mapping, and conformance rules.
+intent, policy, gate-decision, Agent Passport v0, and test-lock /
+test-exception formats, JSON Schemas, failure codes, in-toto/DSSE
+mapping, and conformance rules.
 `npm test` validates the schemas against the published test vectors.
 
 ## Honest Limits
@@ -331,6 +388,7 @@ Schemas, failure codes, in-toto/DSSE mapping, and conformance rules.
 - **Single-laptop key minting:** Two keys may belong to one operator. A signed verdict cannot establish the quality of a review or independent control of the keys.
 - **Declared model and taint:** Model family and untrusted-input records are signed operator/wrapper claims, optionally pinned by policy. They do not remotely attest the live model weights or prove that every untrusted byte was disclosed.
 - **Delegation is authorization, not confinement:** The gate checks signed capabilities against recorded actions. OS sandboxing of the wrapped agent remains a separate control.
+- **Test integrity hashing is authoritative; pattern counts are heuristic:** SHA-256 comparison against the signed base lock detects any protected file change. Skip, only, lint-suppress, assertion, and empty-body detectors are static scans, not a full language parser.
 
 ## License
 

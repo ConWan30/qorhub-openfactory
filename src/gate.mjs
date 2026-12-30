@@ -34,6 +34,7 @@ import {
   principalAllowed,
   verifyPassport,
 } from "./passport.mjs";
+import { evaluateTestIntegrity } from "./test-integrity.mjs";
 
 export const STATUS_PASS = "CRYPTOGRAPHIC_CHAIN_VALID_UNANCHORED";
 export const STATUS_BLOCK = "FAIL_CLOSED_BLOCK";
@@ -691,6 +692,29 @@ export function evaluateGate(opts = {}) {
   }
 
   const passportDetails = {};
+  if (policyRes.ok && policyRes.policy.require_test_integrity) {
+    const integrity = evaluateTestIntegrity({
+      cwd,
+      policy: policyRes.policy,
+      policyRef: opts.policyRef,
+      testLockFile: opts.testLockFile,
+      testExceptionFile: opts.testExceptionFile,
+      builderThumbprint,
+      qorhubBin: opts.qorhubBin,
+    });
+    checks.test_integrity = integrity.ok;
+    for (const code of integrity.reasons) reasonCodes.add(code);
+    addPolicy(
+      policies,
+      "test_integrity",
+      integrity.ok ? "pass" : "fail",
+      integrity.ok
+        ? "Protected tests and configs match the signed base lock"
+        : integrity.reasons.join(", "),
+      { missing: integrity.missing, details: integrity.details }
+    );
+  }
+
   if (policyRes.ok && policyRes.policy.require_passport) {
     const clock = opts.now ? Date.parse(opts.now) : Date.now();
     const passportEntries = loadPassports({
@@ -806,6 +830,7 @@ export function evaluateGate(opts = {}) {
   if (checks.intent_reverification !== undefined) {
     requiredChecks.push("intent_reverification");
   }
+  if (checks.test_integrity !== undefined) requiredChecks.push("test_integrity");
   if (checks.passport_valid !== undefined) requiredChecks.push("passport_valid");
 
   const allPassed =

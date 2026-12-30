@@ -78,6 +78,7 @@ export function loadPolicy(cwd, opts = {}) {
       parsed.require_intent_reverification === true;
     parsed.require_passport = parsed.require_passport === true;
     parsed.emit_stamps = parsed.emit_stamps === true;
+    parsed.require_test_integrity = parsed.require_test_integrity === true;
     return { ok: true, source, policy: parsed };
   } catch (err) {
     return { ok: false, source, error: `Invalid JSON: ${err.message}` };

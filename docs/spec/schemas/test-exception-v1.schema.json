@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qorhub.dev/schemas/openfactory/test-exception-v1.json",
+  "title": "qorhub-openfactory/test-exception/v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "exception_id",
+    "signer_thumbprint",
+    "timestamp_utc",
+    "_type",
+    "subject",
+    "predicateType",
+    "predicate"
+  ],
+  "properties": {
+    "schema_version": { "const": "qorhub-openfactory/test-exception/v1" },
+    "exception_id": { "type": "string", "minLength": 1 },
+    "signer_thumbprint": { "type": "string", "pattern": "^qorkey:sha256:[0-9a-f]{64}$" },
+    "issuer_thumbprint": { "type": "string", "pattern": "^qorkey:sha256:[0-9a-f]{64}$" },
+    "timestamp_utc": { "type": "string", "minLength": 1 },
+    "_type": { "const": "https://in-toto.io/Statement/v1" },
+    "subject": { "type": "array", "minItems": 1 },
+    "predicateType": { "const": "https://qorhub.dev/attestation/openfactory-test-exception/v1" },
+    "predicate": {
+      "type": "object",
+      "required": [
+        "signer_seat",
+        "signer_thumbprint",
+        "allowed_paths",
+        "justification",
+        "resulting_digests",
+        "issued_at"
+      ],
+      "properties": {
+        "signer_seat": { "type": "string", "pattern": "^[a-zA-Z0-9._-]+$" },
+        "signer_thumbprint": { "type": "string", "pattern": "^qorkey:sha256:[0-9a-f]{64}$" },
+        "allowed_paths": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "justification": { "type": "string", "minLength": 1 },
+        "resulting_digests": { "type": "object" },
+        "lock_digest": { "type": ["string", "null"] },
+        "issued_at": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

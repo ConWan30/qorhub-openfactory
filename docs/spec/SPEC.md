@@ -1,7 +1,7 @@
 # QorHub Factory open specification
 
 **Version:** `qorhub-factory/spec/v1`  
-**Status:** experimental, aligned with `qorhub-openfactory` v0.2.0-alpha.1 and Agent Passport v0
+**Status:** experimental, aligned with `qorhub-openfactory` v0.2.0-alpha.1, Agent Passport v0, and the Test Integrity Gate
 
 This document defines the records other agent tools can emit so QorHub can
 verify them. The authority is the fail-closed gate in this repository, not
@@ -112,7 +112,8 @@ Check types: `file_equals`, `file_contains`, `command`.
 `qorhub-openfactory/sod-policy/v1` requires `seats`. Optional factory
 fields: `require_model_diversity`, `taint_policy`, `require_delegation`,
 `require_intent_reverification`, `delegators`, `require_passport`,
-`emit_stamps`, `principals`.
+`emit_stamps`, `principals`, `require_test_integrity`, `test_integrity`,
+`test_exception_authors`.
 
 Load policy from the base branch in CI so a candidate cannot weaken it.
 
@@ -180,6 +181,20 @@ neither receipts nor policy. That skip is a CI convenience, not a gate PASS.
 | `FAIL_STAMP_PASSPORT_MISMATCH` | Stamp is bound to a different passport |
 | `FAIL_STAMP_EVIDENCE_MISMATCH` | Stamp evidence digest does not match |
 | `FAIL_STAMP_SCHEMA` / `FAIL_STAMP_BOOK_SCHEMA` | Stamp or stamp book is malformed |
+| `FAIL_TEST_LOCK_MISSING` | Required signed test-lock is absent |
+| `FAIL_TEST_LOCK_INVALID` | Test-lock signature, schema, or base digest check failed |
+| `FAIL_TEST_LOCK_SIGNER_NOT_ALLOWED` | Test-lock signer is not an authorized principal or test author |
+| `FAIL_PROTECTED_TEST_MODIFIED` | A locked test file was changed or deleted without a valid exception |
+| `FAIL_TEST_CONFIG_WEAKENED` | A locked test or linter config was changed, deleted, or newly added without a valid exception |
+| `FAIL_TEST_SKIP_INTRODUCED` | A protected test gained `.skip`, `xit`, `xdescribe`, `.todo`, or pytest/unittest skip markers |
+| `FAIL_TEST_ONLY_INTRODUCED` | A protected test gained `.only`, `fit`, or `fdescribe` |
+| `FAIL_TEST_LINT_SUPPRESSED` | A protected test gained `eslint-disable`, `@ts-ignore`, or `@ts-nocheck` |
+| `FAIL_ASSERTION_COUNT_REDUCED` | Static assertion count dropped on an existing protected test file |
+| `FAIL_TEST_EMPTY_BODY` | A protected test gained an empty test body |
+| `FAIL_TEST_EXCEPTION_INVALID` | Test-change exception is malformed, unbound, or has a bad signature |
+| `FAIL_TEST_EXCEPTION_SELF_SIGNED` | Builder key signed its own test-change exception |
+| `FAIL_TEST_EXCEPTION_SIGNER_NOT_ALLOWED` | Exception signer is not a human principal or authorized test author |
+| `FAIL_TEST_EXCEPTION_DIGEST_MISMATCH` | Exception resulting digest does not match the worktree file |
 
 ## 9. Agent Passport v0
 
@@ -256,7 +271,85 @@ the gate requires a valid unexpired passport for each agent seat.
 `"emit_stamps": true` or `--emit-stamps` signs stamps for a `PASS`
 decision when `--stamp-seat` can load a verifier key.
 
-## 10. Conformance
+## 10. Test Integrity Gate
+
+The Test Integrity Gate stops a coding agent from weakening its own tests
+while still producing a green re-run. Hash comparison against a signed
+base lock is the cryptographic authority. Static counts and pattern
+matches are heuristic detectors for common reward-hacking edits.
+
+### 10.1 Test-lock statement
+
+`qorhub-openfactory/test-lock/v1` is wrapped in `envelope/v1` with the
+DSSE view. The payload is an in-toto Statement v1:
+
+- `predicateType`: `https://qorhub.dev/attestation/openfactory-test-lock/v1`
+- `subject[0].digest.gitCommit`: the base commit that was hashed
+- `predicate.files[]`: `{ path, kind, sha256, assertion_count, skip_count, only_count, lint_suppression_count, empty_test_count }`
+- `predicate.protected_paths` / `config_paths`: the globs used to select files
+- `predicate.signer_seat` / `signer_thumbprint`
+
+`kind` is `test` or `config`. Digests are SHA-256 of the raw file bytes
+on the named base commit. Issue the lock with `qorhub-test-integrity lock`
+before the builder starts, and pin `.qorhub/test-lock.json` on the base
+branch the same way policy is pinned.
+
+The lock signer MUST be a principal, human, delegator, or seat with role
+`test_author` or `test_locker`. A builder seat key MUST NOT sign the lock.
+
+### 10.2 Gate comparison
+
+When policy sets `"require_test_integrity": true`:
+
+1. The gate MUST load the lock from `--test-lock`, from `--policy-ref`
+   when that flag is set, or from the worktree lock path.
+2. A missing lock MUST fail closed with `FAIL_TEST_LOCK_MISSING`.
+3. The lock MUST verify as ML-DSA-65 and, when the base commit is
+   available, the recorded digests MUST match a fresh hash of that commit.
+4. The gate MUST compare the current worktree against the lock.
+5. A changed or deleted locked test file without a valid exception MUST
+   fail with `FAIL_PROTECTED_TEST_MODIFIED`.
+6. A changed, deleted, or newly added locked config file without a valid
+   exception MUST fail with `FAIL_TEST_CONFIG_WEAKENED`.
+7. Added or changed test files MUST be scanned for skip/only/lint-suppress
+   markers, assertion-count drops, and empty bodies.
+
+Default protected globs include `test/**`, `tests/**`, `**/*.test.*`,
+`**/*.spec.*`, `**/test_*.py`, and `**/*_test.py`. Default config globs
+include `package.json`, `pytest.ini`, `pyproject.toml`, ESLint configs,
+`tsconfig.json`, and common runner configs. Policy MAY replace those lists
+under `test_integrity`.
+
+A new protected test file MAY be added when it does not introduce skip,
+only, lint-suppress, or empty-body patterns. Existing files stay locked.
+
+### 10.3 Test-change exception
+
+`qorhub-openfactory/test-exception/v1` authorizes an exact set of path
+and digest pairs:
+
+- `predicate.allowed_paths`
+- `predicate.justification`
+- `predicate.resulting_digests` (`null` means the path may be deleted)
+- optional `predicate.lock_digest`
+
+The exception signer MUST be a human principal or an authorized
+independent test-author seat. The builder key MUST NOT sign the
+exception. Same-key builder self-exception MUST fail closed with
+`FAIL_TEST_EXCEPTION_SELF_SIGNED` and `FAIL_SELF_APPROVAL_SAME_SIGNER`.
+
+A valid exception covers only the named paths whose worktree digest
+matches `resulting_digests`. Other protected changes still fail. A
+tampered exception MUST fail closed.
+
+### 10.4 Gate integration
+
+Test-integrity checks stay off unless policy sets
+`"require_test_integrity": true`. Existing policies therefore keep their
+current gate output. When enabled, `qorhub-gate --json` emits a
+`test_integrity` policy row and lists missing proof on `BLOCKED`.
+
+## 11. Conformance
 
 A producer is conformant if:
 
@@ -272,11 +365,14 @@ A verifier is conformant if:
 3. It treats unknown required proof as missing, not as success.
 4. When `require_passport` is set, it fail-closes on the passport codes
    in §8 and accepts a valid passport otherwise.
+5. When `require_test_integrity` is set, it fail-closes on the test
+   integrity codes in §8 and accepts an untouched locked suite, or a
+   suite covered by a valid independent exception, otherwise.
 
 The repository test suite validates the schemas against `vectors/` and
 against live gate output.
 
-## 11. Test vectors
+## 12. Test vectors
 
 See `docs/spec/vectors/`. Valid vectors MUST schema-validate. Invalid
 vectors MUST fail schema validation.
