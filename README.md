@@ -126,6 +126,18 @@ the check. Each new head needs fresh signatures and its own receipt branch.
 Exclude `qorhub-receipts/**` from unrelated push-triggered deployment jobs.
 The export command does not push anything or include earlier outbox history.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`.
+
+- The `test` job installs the pinned QorHub CLI, runs `npm test`, and runs the signed-review demo.
+- The `gate` job fetches any `refs/qorhub/outbox/*` receipts and the `qorhub-receipts/<head>` export branch, then runs `scripts/ci-gate.mjs`.
+- When receipts or `.qorhub/sod-policy.json` are present, the gate is fail-closed and `ConWan30/qorhub-action@v1` repeats the classic separation-of-duties check against the base policy.
+- When neither receipts nor policy exist, the change is treated as a human pull request. CI writes a `SKIPPED` gate-decision JSON, uploads it as the `qorhub-gate-decision` artifact, and does not fail the check.
+- The workflow always uploads `qorhub-gate --json` / skip output and writes a short job summary.
+
+Human pull requests against this adapter repository have no agent receipts. Consuming projects that require signed handoffs should commit `.qorhub/sod-policy.json` on `main` and publish receipts; missing proof then blocks the merge.
+
 ## Running the Test Suite
 
 ```bash
