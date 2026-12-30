@@ -12,6 +12,8 @@ Options:
   --policy-ref <ref>     Load .qorhub/sod-policy.json from a Git ref (e.g. origin/main)
   --policy-file <path>   Load policy from a local file path (default: .qorhub/sod-policy.json)
   --receipts-dir <dir>   Read receipts from directory instead of refs/qorhub/outbox/*
+  --capabilities-dir <dir> Read capabilities from a directory
+  --intent-file <path>   Intent document (default: .qorhub/intent.json)
   --qorhub-bin <path>    Path to qorhub binary
   --json                 Emit structured JSON output
   --help                 Show this help
@@ -32,6 +34,10 @@ function parseArgs(argv) {
       opts.policyFile = argv[++i];
     } else if (arg === "--receipts-dir") {
       opts.receiptsDir = argv[++i];
+    } else if (arg === "--capabilities-dir") {
+      opts.capabilitiesDir = argv[++i];
+    } else if (arg === "--intent-file") {
+      opts.intentFile = argv[++i];
     } else if (arg === "--qorhub-bin") {
       opts.qorhubBin = argv[++i];
     } else if (arg === "--json") {
@@ -66,6 +72,10 @@ try {
     if (report.reason_codes.length > 0) {
       lines.push(`Reason Codes: ${report.reason_codes.join(", ")}`);
     }
+    if (report.missing_proof && report.missing_proof.length > 0) {
+      lines.push(`Missing Proof: ${report.missing_proof.join(", ")}`);
+    }
+    lines.push(`Decision: ${report.decision || (report.exit_code === 0 ? "PASS" : "BLOCKED")}`);
     lines.push(`Verdict: ${report.verdict}`);
     process.stdout.write(lines.join("\n") + "\n");
   }

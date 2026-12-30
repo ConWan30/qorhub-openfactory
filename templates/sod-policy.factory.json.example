@@ -1,0 +1,54 @@
+{
+  "schema_version": "qorhub-openfactory/sod-policy/v1",
+  "require_distinct_signers": true,
+  "require_model_diversity": {
+    "reviewer_family": true,
+    "reviewer_vendor": true,
+    "approver_family": false,
+    "approver_vendor": false
+  },
+  "taint_policy": {
+    "require_disclosure": true,
+    "require_extra_review_when_tainted": true,
+    "require_human_approval_when_tainted": true,
+    "require_model_diverse_review_when_tainted": true
+  },
+  "require_delegation": true,
+  "require_intent_reverification": true,
+  "delegators": {
+    "human-root": {
+      "roles": ["delegator"],
+      "key_thumbprint": "qorkey:sha256:REPLACE_WITH_HUMAN_ROOT_THUMBPRINT"
+    }
+  },
+  "seats": {
+    "claude-builder": {
+      "roles": ["builder"],
+      "key_thumbprint": "qorkey:sha256:REPLACE_WITH_CLAUDE_BUILDER_THUMBPRINT",
+      "model_family": "claude",
+      "model_vendor": "anthropic"
+    },
+    "codex-reviewer": {
+      "roles": ["reviewer"],
+      "key_thumbprint": "qorkey:sha256:REPLACE_WITH_CODEX_REVIEWER_THUMBPRINT",
+      "model_family": "codex",
+      "model_vendor": "openai"
+    },
+    "gemini-independent": {
+      "roles": ["independent_reviewer"],
+      "key_thumbprint": "qorkey:sha256:REPLACE_WITH_GEMINI_INDEPENDENT_THUMBPRINT",
+      "model_family": "gemini",
+      "model_vendor": "google"
+    },
+    "human-approver": {
+      "roles": ["approver"],
+      "key_thumbprint": "qorkey:sha256:REPLACE_WITH_HUMAN_APPROVER_THUMBPRINT"
+    },
+    "gemini-verifier": {
+      "roles": ["verifier"],
+      "key_thumbprint": "qorkey:sha256:REPLACE_WITH_GEMINI_VERIFIER_THUMBPRINT",
+      "model_family": "gemini",
+      "model_vendor": "google"
+    }
+  }
+}

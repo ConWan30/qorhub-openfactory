@@ -27,6 +27,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           git fetch --no-tags --depth=1 origin "$BASE_SHA" \
             "refs/heads/qorhub-receipts/$HEAD_SHA:refs/qorhub/outbox/ci"
+          # Capability envelopes, when exported, arrive in the same receipt commit.
 
       - uses: actions/checkout@v4
         with:

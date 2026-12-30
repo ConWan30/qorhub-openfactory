@@ -8,7 +8,7 @@ Usage:
   qorhub-of-worker --role <builder|reviewer> --seat <name> --agent-cmd "<cmd>" [options]
 
 Options:
-  --role <builder|reviewer>   Worker role (required)
+  --role <role>               Worker role: builder|reviewer|approver|independent_reviewer|verifier
   --seat <name>               Seat identifier matching ~/.qorhub-keys/<seat>.json (required)
   --agent-cmd <cmd>           Wrapped CLI coding agent command (required)
   --task <text>               Task description (also passed as OPENFACTORY_TASK)
@@ -17,6 +17,15 @@ Options:
   --key-dir <dir>             Key directory (default: $QORHUB_KEY_DIR or ~/.qorhub-keys)
   --receipts-dir <dir>        Write receipts to directory instead of Git ref refs/qorhub/outbox/<seat>
   --qorhub-bin <path>         Path to qorhub binary
+  --model-family <name>       Signed model family (e.g. claude, codex, gemini)
+  --model-vendor <name>       Signed model vendor (e.g. anthropic, openai, google)
+  --model-name <name>         Optional signed model name
+  --untrusted-source <spec>   Repeatable taint source: type=<type>,digest=<sha256>[,uri=<uri>]
+  --tool <name>               Repeatable tool name recorded on the receipt
+  --capability <digest>       Capability digest authorizing this seat
+  --capabilities-dir <dir>    Read capabilities from a directory
+  --intent-file <path>        Intent document (default: .qorhub/intent.json)
+  --intent-digest <hex>       Bind an explicit intent digest
   --help                      Show this help
 `);
 }
@@ -45,6 +54,26 @@ function parseArgs(argv) {
       opts.receiptsDir = argv[++i];
     } else if (arg === "--qorhub-bin") {
       opts.qorhubBin = argv[++i];
+    } else if (arg === "--model-family") {
+      opts.modelFamily = argv[++i];
+    } else if (arg === "--model-vendor") {
+      opts.modelVendor = argv[++i];
+    } else if (arg === "--model-name") {
+      opts.modelName = argv[++i];
+    } else if (arg === "--untrusted-source") {
+      opts.untrustedSources = opts.untrustedSources || [];
+      opts.untrustedSources.push(argv[++i]);
+    } else if (arg === "--tool") {
+      opts.tools = opts.tools || [];
+      opts.tools.push(argv[++i]);
+    } else if (arg === "--capability") {
+      opts.capabilityDigest = argv[++i];
+    } else if (arg === "--capabilities-dir") {
+      opts.capabilitiesDir = argv[++i];
+    } else if (arg === "--intent-file") {
+      opts.intentFile = argv[++i];
+    } else if (arg === "--intent-digest") {
+      opts.intentDigest = argv[++i];
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }

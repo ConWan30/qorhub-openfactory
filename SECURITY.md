@@ -63,3 +63,5 @@ In GitHub Actions:
 
 - Local runs emit `CRYPTOGRAPHIC_CHAIN_VALID_UNANCHORED` because receipts are not anchored to an external transparency log.
 - Hardware-backed keys (TPM/CNG) and multi-machine root-controller disjointness are future policy upgrades, not required by v0.1.0.
+- Model-family diversity, taint labels, and capability scope are only as honest as the wrapper inputs and seat pins. The gate fail-closes on missing, mismatched, expired, widened, or re-verification-failed proof; it does not sandbox the agent OS process.
+- Intent acceptance checks may include commands. Keep `.qorhub/intent.json` on the protected base branch, the same way policy is pinned.
