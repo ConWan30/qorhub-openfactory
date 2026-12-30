@@ -8,7 +8,7 @@ Usage:
   qorhub-of-worker --role <builder|reviewer> --seat <name> --agent-cmd "<cmd>" [options]
 
 Options:
-  --role <builder|reviewer>   Worker role (required)
+  --role <role>               Worker role: builder|reviewer|approver|independent_reviewer|verifier
   --seat <name>               Seat identifier matching ~/.qorhub-keys/<seat>.json (required)
   --agent-cmd <cmd>           Wrapped CLI coding agent command (required)
   --task <text>               Task description (also passed as OPENFACTORY_TASK)
@@ -17,6 +17,9 @@ Options:
   --key-dir <dir>             Key directory (default: $QORHUB_KEY_DIR or ~/.qorhub-keys)
   --receipts-dir <dir>        Write receipts to directory instead of Git ref refs/qorhub/outbox/<seat>
   --qorhub-bin <path>         Path to qorhub binary
+  --model-family <name>       Signed model family (e.g. claude, codex, gemini)
+  --model-vendor <name>       Signed model vendor (e.g. anthropic, openai, google)
+  --model-name <name>         Optional signed model name
   --help                      Show this help
 `);
 }
@@ -45,6 +48,12 @@ function parseArgs(argv) {
       opts.receiptsDir = argv[++i];
     } else if (arg === "--qorhub-bin") {
       opts.qorhubBin = argv[++i];
+    } else if (arg === "--model-family") {
+      opts.modelFamily = argv[++i];
+    } else if (arg === "--model-vendor") {
+      opts.modelVendor = argv[++i];
+    } else if (arg === "--model-name") {
+      opts.modelName = argv[++i];
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }

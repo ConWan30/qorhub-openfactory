@@ -1,55 +1,19 @@
-import fs from "node:fs";
-import path from "node:path";
-import { canonicalJson, computeKeyThumbprint, sha256Hex } from "./canonical.mjs";
+import { sha256Hex } from "./canonical.mjs";
 import {
   computeWorktreeSnapshot,
-  readFileFromGitRef,
   readReceiptsFromDir,
   readReceiptsFromGitRefs,
 } from "./git-snapshot.mjs";
-import { qorhubCheck } from "./qorhub-cli.mjs";
+import { evaluateModelDiversity } from "./model-diversity.mjs";
+import { loadPolicy, seatAllowsRole, seatRule } from "./policy.mjs";
+import {
+  checkEnvelopeSignature,
+  extractModelIdentity,
+  isSupportedReceiptSchema,
+} from "./receipt.mjs";
 
 export const STATUS_PASS = "CRYPTOGRAPHIC_CHAIN_VALID_UNANCHORED";
 export const STATUS_BLOCK = "FAIL_CLOSED_BLOCK";
-
-function loadPolicy(cwd, opts) {
-  let raw = null;
-  let source = null;
-
-  if (opts.policyRef) {
-    const relPath = opts.policyRelPath || ".qorhub/sod-policy.json";
-    source = `${opts.policyRef}:${relPath}`;
-    raw = readFileFromGitRef(cwd, opts.policyRef, relPath);
-  } else {
-    const filePath = opts.policyFile
-      ? path.resolve(cwd, opts.policyFile)
-      : path.join(cwd, ".qorhub", "sod-policy.json");
-    source = filePath;
-    if (fs.existsSync(filePath)) {
-      raw = fs.readFileSync(filePath, "utf8");
-    }
-  }
-
-  if (!raw) {
-    return { ok: false, source, error: "Policy file not found" };
-  }
-
-  try {
-    const parsed = JSON.parse(raw);
-    if (
-      !parsed ||
-      typeof parsed !== "object" ||
-      parsed.schema_version !== "qorhub-openfactory/sod-policy/v1" ||
-      !parsed.seats ||
-      typeof parsed.seats !== "object"
-    ) {
-      return { ok: false, source, error: "Malformed sod-policy.json schema" };
-    }
-    return { ok: true, source, policy: parsed };
-  } catch (err) {
-    return { ok: false, source, error: `Invalid JSON: ${err.message}` };
-  }
-}
 
 function selectLatestReceipt(entries, role, target) {
   const matchingRole = entries
@@ -62,7 +26,6 @@ function selectLatestReceipt(entries, role, target) {
 
   if (matchingRole.length === 0) return null;
 
-  // Prefer exact head_sha + tree_sha256 match
   const exact = matchingRole.find(
     (e) =>
       e.envelope.payload.head_sha === target.head_sha &&
@@ -70,44 +33,89 @@ function selectLatestReceipt(entries, role, target) {
   );
   if (exact) return exact;
 
-  // Next prefer head_sha match (reveals post-review tree drift)
   const headMatch = matchingRole.find(
     (e) => e.envelope.payload.head_sha === target.head_sha
   );
   if (headMatch) return headMatch;
 
-  // Fallback to latest receipt for that role
   return matchingRole[0];
 }
 
-function checkEnvelopeSignature(entry, qorhubBin) {
-  const env = entry.envelope;
-  if (!env || !env.payload || !env.signature) {
-    return { ok: false, reason: "FAIL_INVALID_SIGNATURE", thumbprint: null };
-  }
-  const { public_key_b64, key_thumbprint, signature_b64, algorithm } = env.signature;
-  if (algorithm !== "ml-dsa-65" || !public_key_b64 || !signature_b64) {
-    return { ok: false, reason: "FAIL_INVALID_SIGNATURE", thumbprint: null };
-  }
-  const recomputedThumbprint = computeKeyThumbprint(public_key_b64);
-  if (
-    recomputedThumbprint !== key_thumbprint ||
-    recomputedThumbprint !== env.payload.signer_thumbprint
-  ) {
-    return { ok: false, reason: "FAIL_INVALID_SIGNATURE", thumbprint: recomputedThumbprint };
-  }
-  const payloadBytes = Buffer.from(canonicalJson(env.payload), "utf8");
-  const res = qorhubCheck(payloadBytes, public_key_b64, signature_b64, { qorhubBin });
+function summarizeReceipt(entry, thumbprint) {
+  if (!entry) return null;
+  const payload = entry.envelope.payload;
   return {
-    ok: res.valid === true,
-    reason: res.valid === true ? null : "FAIL_INVALID_SIGNATURE",
-    thumbprint: recomputedThumbprint,
+    source: entry.source,
+    seat: payload.seat,
+    run_id: payload.run_id,
+    role: payload.role,
+    key_thumbprint: thumbprint,
+    verdict: payload.verdict,
+    head_sha: payload.head_sha,
+    tree_sha256: payload.tree_sha256,
+    schema_version: payload.schema_version,
+    model: extractModelIdentity(payload),
+  };
+}
+
+function addPolicy(policies, id, result, reason, extra = {}) {
+  policies.push({
+    id,
+    result,
+    reason: reason || null,
+    missing: extra.missing || [],
+    details: extra.details || null,
+  });
+}
+
+function evaluateSignedRole({
+  entry,
+  role,
+  target,
+  qorhubBin,
+  requireReadyVerdict,
+  missingCode,
+  headMismatchCode,
+  treeDriftCode,
+  verdictFailCode = "FAIL_REVIEWER_VERDICT_NOT_READY",
+}) {
+  const reasons = [];
+  if (!entry) {
+    reasons.push(missingCode);
+    return { ok: false, thumbprint: null, reasons, signatureOk: false };
+  }
+
+  const sigRes = checkEnvelopeSignature(entry, qorhubBin);
+  if (!sigRes.ok) reasons.push("FAIL_INVALID_SIGNATURE");
+
+  const p = entry.envelope.payload;
+  if (p.schema_version && !isSupportedReceiptSchema(p.schema_version)) {
+    reasons.push("FAIL_UNSUPPORTED_RECEIPT_SCHEMA");
+  }
+  const headOk = p.head_sha === target.head_sha;
+  const treeOk = p.tree_sha256 === target.tree_sha256;
+  if (!headOk) reasons.push(headMismatchCode);
+  if (!treeOk) reasons.push(treeDriftCode);
+
+  let verdictOk = true;
+  if (requireReadyVerdict) {
+    verdictOk = p.verdict === "ready";
+    if (!verdictOk) reasons.push(verdictFailCode);
+  }
+
+  return {
+    ok: sigRes.ok && headOk && treeOk && verdictOk && reasons.length === 0,
+    thumbprint: sigRes.thumbprint,
+    reasons,
+    signatureOk: sigRes.ok,
+    role,
   };
 }
 
 export function evaluateGate(opts = {}) {
   const cwd = opts.cwd || process.cwd();
   const reasonCodes = new Set();
+  const policies = [];
   const checks = {
     builder_receipt_valid: false,
     reviewer_receipt_valid: false,
@@ -128,70 +136,82 @@ export function evaluateGate(opts = {}) {
 
   const builderEntry = selectLatestReceipt(allEntries, "builder", target);
   const reviewerEntry = selectLatestReceipt(allEntries, "reviewer", target);
+  const approverEntry = selectLatestReceipt(allEntries, "approver", target);
 
-  let builderThumbprint = null;
-  let reviewerThumbprint = null;
+  const builderEval = evaluateSignedRole({
+    entry: builderEntry,
+    role: "builder",
+    target,
+    qorhubBin: opts.qorhubBin,
+    requireReadyVerdict: false,
+    missingCode: "FAIL_MISSING_BUILDER_RECEIPT",
+    headMismatchCode: "FAIL_BUILDER_HEAD_MISMATCH",
+    treeDriftCode: "FAIL_TREE_DRIFT_AFTER_BUILD",
+  });
+  for (const code of builderEval.reasons) reasonCodes.add(code);
+  checks.builder_receipt_valid = builderEval.ok;
+  addPolicy(
+    policies,
+    "builder_receipt_valid",
+    builderEval.ok ? "pass" : "fail",
+    builderEval.ok ? "Builder receipt signature and snapshot match" : builderEval.reasons.join(", "),
+    { missing: builderEntry ? [] : ["builder_receipt"] }
+  );
 
-  // Check 1: builder_receipt_valid
-  if (!builderEntry) {
-    reasonCodes.add("FAIL_MISSING_BUILDER_RECEIPT");
-  } else {
-    const sigRes = checkEnvelopeSignature(builderEntry, opts.qorhubBin);
-    builderThumbprint = sigRes.thumbprint;
-    if (!sigRes.ok) {
-      reasonCodes.add("FAIL_INVALID_SIGNATURE");
-    }
-    const p = builderEntry.envelope.payload;
-    const headOk = p.head_sha === target.head_sha;
-    const treeOk = p.tree_sha256 === target.tree_sha256;
-    if (!headOk) {
-      reasonCodes.add("FAIL_BUILDER_HEAD_MISMATCH");
-    }
-    if (!treeOk) {
-      reasonCodes.add("FAIL_TREE_DRIFT_AFTER_BUILD");
-    }
-    if (sigRes.ok && headOk && treeOk) {
-      checks.builder_receipt_valid = true;
-    }
-  }
+  const reviewerEval = evaluateSignedRole({
+    entry: reviewerEntry,
+    role: "reviewer",
+    target,
+    qorhubBin: opts.qorhubBin,
+    requireReadyVerdict: true,
+    missingCode: "FAIL_MISSING_REVIEWER_RECEIPT",
+    headMismatchCode: "FAIL_REVIEWER_HEAD_MISMATCH",
+    treeDriftCode: "FAIL_TREE_DRIFT_AFTER_REVIEW",
+  });
+  for (const code of reviewerEval.reasons) reasonCodes.add(code);
+  checks.reviewer_receipt_valid = reviewerEval.ok;
+  addPolicy(
+    policies,
+    "reviewer_receipt_valid",
+    reviewerEval.ok ? "pass" : "fail",
+    reviewerEval.ok
+      ? "Reviewer receipt signature, snapshot, and ready verdict match"
+      : reviewerEval.reasons.join(", "),
+    { missing: reviewerEntry ? [] : ["reviewer_receipt"] }
+  );
 
-  // Check 2: reviewer_receipt_valid
-  if (!reviewerEntry) {
-    reasonCodes.add("FAIL_MISSING_REVIEWER_RECEIPT");
-  } else {
-    const sigRes = checkEnvelopeSignature(reviewerEntry, opts.qorhubBin);
-    reviewerThumbprint = sigRes.thumbprint;
-    if (!sigRes.ok) {
-      reasonCodes.add("FAIL_INVALID_SIGNATURE");
-    }
-    const p = reviewerEntry.envelope.payload;
-    const headOk = p.head_sha === target.head_sha;
-    const treeOk = p.tree_sha256 === target.tree_sha256;
-    const verdictOk = p.verdict === "ready";
-    if (!headOk) {
-      reasonCodes.add("FAIL_REVIEWER_HEAD_MISMATCH");
-    }
-    if (!treeOk) {
-      reasonCodes.add("FAIL_TREE_DRIFT_AFTER_REVIEW");
-    }
-    if (!verdictOk) {
-      reasonCodes.add("FAIL_REVIEWER_VERDICT_NOT_READY");
-    }
-    if (sigRes.ok && headOk && treeOk && verdictOk) {
-      checks.reviewer_receipt_valid = true;
-    }
-  }
+  const builderThumbprint = builderEval.thumbprint;
+  const reviewerThumbprint = reviewerEval.thumbprint;
 
-  // Check 3: distinct_signers
   if (builderThumbprint && reviewerThumbprint) {
     if (builderThumbprint === reviewerThumbprint) {
       reasonCodes.add("FAIL_SELF_APPROVAL_SAME_SIGNER");
+      addPolicy(
+        policies,
+        "distinct_signers",
+        "fail",
+        "Builder and reviewer receipts were signed by the same key",
+        { details: { builder: builderThumbprint, reviewer: reviewerThumbprint } }
+      );
     } else {
       checks.distinct_signers = true;
+      addPolicy(
+        policies,
+        "distinct_signers",
+        "pass",
+        "Builder and reviewer used distinct signing keys"
+      );
     }
+  } else {
+    addPolicy(
+      policies,
+      "distinct_signers",
+      "fail",
+      "Cannot compare signers because a required receipt is missing",
+      { missing: ["builder_or_reviewer_receipt"] }
+    );
   }
 
-  // Check 4: handover_receipt_consistency
   if (builderEntry && reviewerEntry) {
     const bEnv = builderEntry.envelope;
     const rEnv = reviewerEntry.envelope;
@@ -203,70 +223,174 @@ export function evaluateGate(opts = {}) {
       sha256Hex(rEnv.handover_text) === rEnv.payload.handover_sha256;
     if (bOk && rOk) {
       checks.handover_receipt_consistency = true;
+      addPolicy(
+        policies,
+        "handover_receipt_consistency",
+        "pass",
+        "Handover text digests match the signed receipts"
+      );
     } else {
       reasonCodes.add("FAIL_HANDOVER_MISMATCH");
+      addPolicy(
+        policies,
+        "handover_receipt_consistency",
+        "fail",
+        "Handover text does not match the signed digest"
+      );
     }
+  } else {
+    addPolicy(
+      policies,
+      "handover_receipt_consistency",
+      "fail",
+      "Cannot check handover consistency without both receipts",
+      { missing: ["builder_or_reviewer_receipt"] }
+    );
   }
 
-  // Check 5: policy_seats_allowed
   if (policyRes.ok && builderEntry && reviewerEntry && builderThumbprint && reviewerThumbprint) {
     const seats = policyRes.policy.seats;
     const bSeat = builderEntry.envelope.payload.seat;
     const rSeat = reviewerEntry.envelope.payload.seat;
-    const bRule = seats[bSeat];
-    const rRule = seats[rSeat];
-
-    const bAllowed =
-      bRule &&
-      Array.isArray(bRule.roles) &&
-      bRule.roles.includes("builder") &&
-      bRule.key_thumbprint === builderThumbprint;
-
-    const rAllowed =
-      rRule &&
-      Array.isArray(rRule.roles) &&
-      rRule.roles.includes("reviewer") &&
-      rRule.key_thumbprint === reviewerThumbprint;
+    const bAllowed = seatAllowsRole(seatRule(policyRes.policy, bSeat) || seats[bSeat], "builder", builderThumbprint);
+    const rAllowed = seatAllowsRole(seatRule(policyRes.policy, rSeat) || seats[rSeat], "reviewer", reviewerThumbprint);
 
     if (bAllowed && rAllowed) {
       checks.policy_seats_allowed = true;
+      addPolicy(
+        policies,
+        "policy_seats_allowed",
+        "pass",
+        "Builder and reviewer seats and keys are authorized by policy"
+      );
     } else {
       reasonCodes.add("FAIL_POLICY_SEAT_OR_KEY_NOT_ALLOWED");
+      addPolicy(
+        policies,
+        "policy_seats_allowed",
+        "fail",
+        "A seat, role, or key thumbprint is not authorized by policy"
+      );
     }
+  } else {
+    addPolicy(
+      policies,
+      "policy_seats_allowed",
+      "fail",
+      policyRes.ok
+        ? "Cannot check seat authorization without valid builder and reviewer receipts"
+        : policyRes.error,
+      { missing: policyRes.ok ? ["builder_or_reviewer_receipt"] : ["policy"] }
+    );
+  }
+
+  const diversity = evaluateModelDiversity({
+    policy: policyRes.ok ? policyRes.policy : null,
+    builderEntry,
+    reviewerEntry,
+    approverEntry,
+  });
+  if (!diversity.skipped) {
+    checks.model_diversity = diversity.ok;
+    for (const code of diversity.reasons) reasonCodes.add(code);
+    addPolicy(
+      policies,
+      "model_diversity",
+      diversity.ok ? "pass" : "fail",
+      diversity.ok
+        ? "Reviewer model identity is diverse from the builder as required"
+        : diversity.reasons.join(", "),
+      { missing: diversity.missing, details: diversity.details }
+    );
+  } else {
+    addPolicy(
+      policies,
+      "model_diversity",
+      "skip",
+      "Policy does not require model-family or model-vendor diversity",
+      { details: diversity.details }
+    );
+  }
+
+  if (approverEntry && policyRes.ok) {
+    const approverEval = evaluateSignedRole({
+      entry: approverEntry,
+      role: "approver",
+      target,
+      qorhubBin: opts.qorhubBin,
+      requireReadyVerdict: true,
+      missingCode: "FAIL_MISSING_APPROVER_RECEIPT",
+      headMismatchCode: "FAIL_APPROVER_HEAD_MISMATCH",
+      treeDriftCode: "FAIL_TREE_DRIFT_AFTER_APPROVAL",
+      verdictFailCode: "FAIL_APPROVER_VERDICT_NOT_READY",
+    });
+    const aSeat = approverEntry.envelope.payload.seat;
+    const aAllowed = seatAllowsRole(
+      seatRule(policyRes.policy, aSeat),
+      "approver",
+      approverEval.thumbprint
+    );
+    checks.approver_receipt_valid = approverEval.ok && aAllowed;
+    if (!approverEval.ok) {
+      for (const code of approverEval.reasons) reasonCodes.add(code);
+    }
+    if (!aAllowed) reasonCodes.add("FAIL_POLICY_SEAT_OR_KEY_NOT_ALLOWED");
+    if (
+      builderThumbprint &&
+      approverEval.thumbprint &&
+      builderThumbprint === approverEval.thumbprint
+    ) {
+      reasonCodes.add("FAIL_SELF_APPROVAL_SAME_SIGNER");
+      checks.approver_receipt_valid = false;
+    }
+    addPolicy(
+      policies,
+      "approver_receipt_valid",
+      checks.approver_receipt_valid ? "pass" : "fail",
+      checks.approver_receipt_valid
+        ? "Approver receipt is valid and authorized"
+        : "Approver receipt failed signature, snapshot, verdict, or policy checks"
+    );
+  }
+
+  const requiredChecks = [
+    "builder_receipt_valid",
+    "reviewer_receipt_valid",
+    "distinct_signers",
+    "handover_receipt_consistency",
+    "policy_seats_allowed",
+  ];
+  if (checks.model_diversity !== undefined) requiredChecks.push("model_diversity");
+  if (checks.approver_receipt_valid !== undefined) {
+    requiredChecks.push("approver_receipt_valid");
   }
 
   const allPassed =
-    Object.values(checks).every((v) => v === true) && reasonCodes.size === 0;
+    requiredChecks.every((name) => checks[name] === true) && reasonCodes.size === 0;
+
+  const missingProof = policies
+    .filter((p) => p.result === "fail")
+    .flatMap((p) => (p.missing.length > 0 ? p.missing : [p.id]));
 
   return {
     status: allPassed ? STATUS_PASS : STATUS_BLOCK,
+    decision: allPassed ? "PASS" : "BLOCKED",
     verdict: allPassed ? "ready" : "not ready",
     exit_code: allPassed ? 0 : 1,
     reason_codes: Array.from(reasonCodes),
+    missing_proof: allPassed ? [] : Array.from(new Set(missingProof)),
     head_sha: target.head_sha,
     tree_sha256: target.tree_sha256,
     policy_source: policyRes.source,
     checks,
-    builder: builderEntry
-      ? {
-          source: builderEntry.source,
-          seat: builderEntry.envelope.payload.seat,
-          run_id: builderEntry.envelope.payload.run_id,
-          key_thumbprint: builderThumbprint,
-          head_sha: builderEntry.envelope.payload.head_sha,
-          tree_sha256: builderEntry.envelope.payload.tree_sha256,
-        }
-      : null,
+    policies,
+    builder: summarizeReceipt(builderEntry, builderThumbprint),
     reviewer: reviewerEntry
       ? {
-          source: reviewerEntry.source,
-          seat: reviewerEntry.envelope.payload.seat,
-          run_id: reviewerEntry.envelope.payload.run_id,
-          key_thumbprint: reviewerThumbprint,
+          ...summarizeReceipt(reviewerEntry, reviewerThumbprint),
           verdict: reviewerEntry.envelope.payload.verdict,
-          head_sha: reviewerEntry.envelope.payload.head_sha,
-          tree_sha256: reviewerEntry.envelope.payload.tree_sha256,
         }
       : null,
+    approver: summarizeReceipt(approverEntry, approverEntry ? checkEnvelopeSignature(approverEntry, opts.qorhubBin).thumbprint : null),
   };
 }

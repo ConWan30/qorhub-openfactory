@@ -66,6 +66,10 @@ try {
     if (report.reason_codes.length > 0) {
       lines.push(`Reason Codes: ${report.reason_codes.join(", ")}`);
     }
+    if (report.missing_proof && report.missing_proof.length > 0) {
+      lines.push(`Missing Proof: ${report.missing_proof.join(", ")}`);
+    }
+    lines.push(`Decision: ${report.decision || (report.exit_code === 0 ? "PASS" : "BLOCKED")}`);
     lines.push(`Verdict: ${report.verdict}`);
     process.stdout.write(lines.join("\n") + "\n");
   }

@@ -1,13 +1,29 @@
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
-import { canonicalJson, sha256Hex } from "./canonical.mjs";
+import { sha256Hex } from "./canonical.mjs";
 import {
   computeWorktreeSnapshot,
   writeReceiptToDir,
   writeReceiptToGitRef,
 } from "./git-snapshot.mjs";
 import { loadSeatKey, scrubAgentEnv, validateSeatName } from "./key-store.mjs";
-import { qorhubSign } from "./qorhub-cli.mjs";
+import { resolveModelIdentity } from "./model-diversity.mjs";
+import { loadPolicy } from "./policy.mjs";
+import {
+  INTOTO_STATEMENT_V1,
+  PREDICATE_TYPE_V1,
+  RECEIPT_SCHEMA_V2,
+  buildSubject,
+  signPayload,
+} from "./receipt.mjs";
+
+const WORKER_ROLES = new Set([
+  "builder",
+  "reviewer",
+  "approver",
+  "independent_reviewer",
+  "verifier",
+]);
 
 export function parseVerdictFromOutput(stdout) {
   const matches = Array.from(
@@ -17,10 +33,17 @@ export function parseVerdictFromOutput(stdout) {
   return matches[matches.length - 1][1].toLowerCase();
 }
 
+function defaultVerdict(role, parsedVerdict) {
+  if (role === "builder") return "built";
+  return parsedVerdict === "ready" ? "ready" : "not ready";
+}
+
 export function runWrappedWorker(opts) {
   const role = opts.role;
-  if (role !== "builder" && role !== "reviewer") {
-    throw new Error(`Invalid --role "${role}": must be "builder" or "reviewer"`);
+  if (!WORKER_ROLES.has(role)) {
+    throw new Error(
+      `Invalid --role "${role}": must be one of ${Array.from(WORKER_ROLES).join(", ")}`
+    );
   }
   const seat = validateSeatName(opts.seat);
   if (!opts.agentCmd || typeof opts.agentCmd !== "string") {
@@ -79,15 +102,21 @@ export function runWrappedWorker(opts) {
 
   const snapshot = computeWorktreeSnapshot(cwd);
   const parsedVerdict = parseVerdictFromOutput(agentStdout);
-  const verdict =
-    role === "reviewer"
-      ? parsedVerdict === "ready"
-        ? "ready"
-        : "not ready"
-      : "built";
+  const verdict = defaultVerdict(role, parsedVerdict);
+  const policyRes = loadPolicy(cwd, opts);
+  const model = resolveModelIdentity({
+    modelFamily: opts.modelFamily,
+    modelVendor: opts.modelVendor,
+    modelName: opts.modelName,
+    seat,
+    policy: policyRes.ok ? policyRes.policy : null,
+  });
+
+  const predicate = {};
+  if (model) predicate.model = model;
 
   const payload = {
-    schema_version: "qorhub-openfactory/receipt/v1",
+    schema_version: RECEIPT_SCHEMA_V2,
     run_id: runId,
     role,
     seat,
@@ -97,24 +126,16 @@ export function runWrappedWorker(opts) {
     handover_sha256: sha256Hex(agentStdout),
     signer_thumbprint: seatKey.key_thumbprint,
     timestamp_utc: new Date().toISOString(),
+    _type: INTOTO_STATEMENT_V1,
+    subject: buildSubject(snapshot.head_sha, snapshot.tree_sha256),
+    predicateType: PREDICATE_TYPE_V1,
+    predicate,
   };
 
-  const payloadBytes = Buffer.from(canonicalJson(payload), "utf8");
-  const sig = qorhubSign(payloadBytes, seatKey.private_key_b64, {
+  const envelope = signPayload(payload, seatKey, {
     qorhubBin: opts.qorhubBin,
+    handoverText: agentStdout,
   });
-
-  const envelope = {
-    schema_version: "qorhub-openfactory/envelope/v1",
-    payload,
-    handover_text: agentStdout,
-    signature: {
-      algorithm: sig.algorithm,
-      public_key_b64: seatKey.public_key_b64,
-      key_thumbprint: seatKey.key_thumbprint,
-      signature_b64: sig.signature_b64,
-    },
-  };
 
   const filename = `${runId}-${role}.json`;
   let storage;

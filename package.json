@@ -15,7 +15,7 @@
   },
   "scripts": {
     "demo": "node demo/run.mjs",
-    "test": "node --test test/e2e.test.mjs"
+    "test": "node --test test/*.test.mjs"
   },
   "keywords": [
     "qorhub",
