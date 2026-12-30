@@ -1,12 +1,16 @@
 # QorHub for OpenFactory
 
-**Experimental release · v0.1.0-alpha.1**
+**Experimental release · v0.2.0-alpha.1**
 
 Did two authorized keys sign the exact change you are about to merge?
 This adapter wraps [OpenFactory](https://github.com/AgentlyLabs/OpenFactory)
 workers and checks their signed handovers against the current Git snapshot.
 It uses the native [QorHub CLI](https://github.com/ConWan30/qorhub/releases/tag/v2.0.0-rc.3)
 for ML-DSA-65 signatures and has no npm dependencies.
+
+This repository is also the first data source for a QorHub Factory control
+plane: model-diverse review, signed taint tracking, narrowing delegation,
+and request-to-release re-verification. Existing v1 receipts still verify.
 
 ## Run the demo
 
@@ -130,11 +134,120 @@ npm test
 
 Every test runs against real temporary Git repositories and the real `qorhub` FIPS 204 ML-DSA-65 binary with zero mocked cryptography.
 
+## Factory control plane
+
+New receipts use `qorhub-openfactory/receipt/v2`. The signed payload keeps
+the v1 fields and adds optional in-toto Statement v1 fields plus a
+versioned `predicate`. Envelopes still verify with the existing ML-DSA-65
+path and also carry a DSSE view (`payloadType`, `payload_b64`,
+`signatures`). Policy stays `sod-policy/v1`; the new controls are optional
+fields. A policy that omits them behaves like the original gate.
+
+`qorhub-gate --json` emits `qorhub-openfactory/gate-decision/v1`:
+`decision` (`PASS` or `BLOCKED`), per-policy `pass`/`fail`/`skip` rows with
+reasons, and `missing_proof` for a blocked release.
+
+### 1. Model-diverse separation of duties
+
+Distinct keys are not enough when two seats share a model family. Each
+receipt can carry signed `predicate.model.family` and
+`predicate.model.vendor` (for example `claude`/`anthropic`,
+`codex`/`openai`, `gemini`/`google`). Policy can pin those values per seat
+and require the reviewer, and optionally the approver, to use a different
+family and/or vendor.
+
+```json
+"require_model_diversity": {
+  "reviewer_family": true,
+  "reviewer_vendor": true,
+  "approver_family": false
+}
+```
+
+Same-key approval still fails with `FAIL_SELF_APPROVAL_SAME_SIGNER`.
+Same-model approval fails with `FAIL_SAME_MODEL_FAMILY` or
+`FAIL_SAME_MODEL_VENDOR`. Missing identity fails closed with
+`FAIL_MODEL_IDENTITY_MISSING`.
+
+### 2. Untrusted-input taint tracking
+
+A receipt can record signed taint: whether the agent consumed untrusted
+input, the source type (`web`, `issue_comment`, `pr_comment`, `mcp_tool`,
+`third_party`, `other`), and a content digest. Reviewer receipts inherit
+the builder receipt digest. The gate also recomputes taint from the
+builder receipt, so a later seat cannot wash the label.
+
+```json
+"taint_policy": {
+  "require_disclosure": true,
+  "require_extra_review_when_tainted": true,
+  "require_human_approval_when_tainted": true,
+  "require_model_diverse_review_when_tainted": true
+}
+```
+
+Tainted work without the extra proof fails with
+`FAIL_TAINTED_WORK_REQUIRES_EXTRA_REVIEW`,
+`FAIL_TAINTED_WORK_REQUIRES_HUMAN_APPROVAL`, or
+`FAIL_TAINTED_WORK_REQUIRES_MODEL_DIVERSE_REVIEW`.
+
+### 3. Signed, narrowing delegation
+
+A human or other authorized delegator signs a scoped, expiring capability:
+allowed paths, actions, tools, and expiry. An agent may delegate only a
+narrower subset. Capabilities live on `refs/qorhub/capabilities/<seat>`.
+Receipts record the observed actions and the capability chain digest.
+
+```bash
+qorhub-delegate issue --issuer-seat human-root --subject-seat claude-builder \
+  --paths app.js --actions write,read --tools node --expires 2026-12-31T00:00:00Z
+qorhub-delegate attenuate --issuer-seat claude-builder --subject-seat claude-subbuilder \
+  --parent <digest> --paths app.js --actions write --tools node --expires 2026-12-31T00:00:00Z
+```
+
+Set `"require_delegation": true` and list `delegators` in policy. The gate
+rejects expired chains (`FAIL_DELEGATION_EXPIRED`), widened children
+(`FAIL_DELEGATION_WIDENED`), broken parents (`FAIL_DELEGATION_CHAIN_BROKEN`),
+and actions outside the leaf capability (`FAIL_ACTION_OUTSIDE_DELEGATION`).
+
+### 4. Request-to-release proof
+
+Hash the human request and acceptance checks, bind that digest into
+capabilities and receipts, then have an independent verifier seat re-run
+the checks and sign the observed results. The gate re-runs the same checks
+against the current worktree. A claimed pass that does not match the
+re-run fails closed.
+
+```bash
+qorhub-intent --request "Upgrade v to 2" \
+  --check '{"id":"app-v2","type":"file_equals","path":"app.js","content":"export const v = 2;\n"}'
+```
+
+Set `"require_intent_reverification": true`. Keep `.qorhub/intent.json` on
+the base branch, the same way policy is pinned. Missing verifier proof is
+`FAIL_MISSING_VERIFIER_RECEIPT`. A forged pass is
+`FAIL_ACCEPTANCE_CHECK_FAILED` and `FAIL_VERIFIER_CLAIM_MISMATCH`.
+
+See `templates/sod-policy.factory.json.example` and
+`templates/intent.json.example`.
+
+### Worked example
+
+1. Pin policy and intent on `main`.
+2. Human issues builder, reviewer, and verifier capabilities bound to the intent digest.
+3. Builder writes `app.js` and signs a receipt that records model, taint, actions, and intent.
+4. A different-family reviewer signs `Verdict: ready`.
+5. If the builder consumed a PR comment, an independent reviewer and a human approver also sign.
+6. The verifier re-runs the acceptance checks and signs the observed results.
+7. `qorhub-gate --json` returns `PASS` only when every enabled policy matches the current tree.
+
 ## Honest Limits
 
 - **Unanchored local chain (`CRYPTOGRAPHIC_CHAIN_VALID_UNANCHORED`):** A passing gate confirms real ML-DSA-65 signatures, distinct seat keys, worktree integrity, handover consistency, and policy compliance. It does not by itself anchor receipts to an external transparency log.
 - **Same-UID local threat model:** Scrubbing environment variables stops accidental leakage and basic env reads, but if a wrapped agent runs under the exact same OS user that owns `~/.qorhub-keys`, a compromised agent could read files on disk. See [SECURITY.md](./SECURITY.md) for OS user separation and `bwrap` sandboxing.
 - **Single-laptop key minting:** Two keys may belong to one operator. A signed verdict cannot establish the quality of a review or independent control of the keys.
+- **Declared model and taint:** Model family and untrusted-input records are signed operator/wrapper claims, optionally pinned by policy. They do not remotely attest the live model weights or prove that every untrusted byte was disclosed.
+- **Delegation is authorization, not confinement:** The gate checks signed capabilities against recorded actions. OS sandboxing of the wrapped agent remains a separate control.
 
 ## License
 

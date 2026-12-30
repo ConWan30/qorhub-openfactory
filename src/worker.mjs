@@ -16,6 +16,7 @@ import {
   findCapabilityForSeat,
   loadCapabilities,
 } from "./delegation.mjs";
+import { loadIntent, runAcceptanceChecks } from "./intent.mjs";
 import { loadPolicy } from "./policy.mjs";
 import {
   INTOTO_STATEMENT_V1,
@@ -171,7 +172,7 @@ export function runWrappedWorker(opts) {
   }
 
   const exitCode = child.status === null ? 1 : child.status;
-  if (exitCode !== 0) {
+  if (exitCode !== 0 && role !== "verifier") {
     return {
       exitCode,
       signed: false,
@@ -182,7 +183,16 @@ export function runWrappedWorker(opts) {
 
   const snapshot = computeWorktreeSnapshot(cwd);
   const parsedVerdict = parseVerdictFromOutput(agentStdout);
-  const verdict = defaultVerdict(role, parsedVerdict);
+  let verdict = defaultVerdict(role, parsedVerdict);
+  const intentRes = loadIntent(cwd, opts);
+  let verification = null;
+  if (role === "verifier") {
+    if (!intentRes.ok) {
+      throw new Error(`Verifier requires a readable intent: ${intentRes.error}`);
+    }
+    verification = runAcceptanceChecks(cwd, intentRes.intent.acceptance_checks);
+    verdict = verification.all_passed ? "ready" : "not ready";
+  }
   const policyRes = loadPolicy(cwd, opts);
   const model = resolveModelIdentity({
     modelFamily: opts.modelFamily,
@@ -246,8 +256,22 @@ export function runWrappedWorker(opts) {
       capability_digest: capabilityDigest(leaf.envelope),
       chain_digests: chain,
     };
-  } else if (extractDelegation({ predicate })) {
-    // unreachable; kept for readability
+  }
+
+  if (intentRes.ok) {
+    predicate.intent = {
+      digest: intentRes.digest,
+      request_sha256: sha256Hex(intentRes.intent.request),
+    };
+  } else if (opts.intentDigest) {
+    predicate.intent = { digest: opts.intentDigest };
+  }
+  if (verification) {
+    predicate.verification = {
+      reran: true,
+      all_passed: verification.all_passed,
+      results: verification.results,
+    };
   }
 
   const payload = {

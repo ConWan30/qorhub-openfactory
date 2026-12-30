@@ -3,6 +3,7 @@ import { canonicalJson, sha256Hex } from "./canonical.mjs";
 import {
   readCapabilitiesFromGitRefs,
   readReceiptsFromDir,
+  readReceiptsFromGitRefs,
   writeCapabilityToGitRef,
   writeReceiptToDir,
 } from "./git-snapshot.mjs";
@@ -150,12 +151,28 @@ export function issueCapability(opts) {
   return { envelope, storage, digest: capabilityDigest(envelope) };
 }
 
+function capabilityEntries(entries) {
+  return (entries || []).filter(
+    (entry) => entry?.envelope?.payload?.schema_version === CAPABILITY_SCHEMA_V1
+  );
+}
+
 export function loadCapabilities(opts) {
   if (opts.capabilitiesDir) return readReceiptsFromDir(opts.capabilitiesDir);
-  if (opts.receiptsDir && opts.capabilitiesFromReceiptsDir) {
-    return readReceiptsFromDir(opts.receiptsDir);
+  const cwd = opts.cwd || process.cwd();
+  const fromCaps = capabilityEntries(readCapabilitiesFromGitRefs(cwd));
+  const fromReceipts = opts.receiptsDir
+    ? capabilityEntries(readReceiptsFromDir(opts.receiptsDir))
+    : capabilityEntries(readReceiptsFromGitRefs(cwd));
+  const seen = new Set();
+  const merged = [];
+  for (const entry of [...fromCaps, ...fromReceipts]) {
+    const digest = capabilityDigest(entry.envelope);
+    if (seen.has(digest)) continue;
+    seen.add(digest);
+    merged.push(entry);
   }
-  return readCapabilitiesFromGitRefs(opts.cwd || process.cwd());
+  return merged;
 }
 
 export function indexCapabilities(entries) {

@@ -13,6 +13,7 @@ Options:
   --policy-file <path>   Load policy from a local file path (default: .qorhub/sod-policy.json)
   --receipts-dir <dir>   Read receipts from directory instead of refs/qorhub/outbox/*
   --capabilities-dir <dir> Read capabilities from a directory
+  --intent-file <path>   Intent document (default: .qorhub/intent.json)
   --qorhub-bin <path>    Path to qorhub binary
   --json                 Emit structured JSON output
   --help                 Show this help
@@ -35,6 +36,8 @@ function parseArgs(argv) {
       opts.receiptsDir = argv[++i];
     } else if (arg === "--capabilities-dir") {
       opts.capabilitiesDir = argv[++i];
+    } else if (arg === "--intent-file") {
+      opts.intentFile = argv[++i];
     } else if (arg === "--qorhub-bin") {
       opts.qorhubBin = argv[++i];
     } else if (arg === "--json") {

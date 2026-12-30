@@ -1,7 +1,7 @@
 {
   "name": "qorhub-openfactory",
-  "version": "0.1.0-alpha.1",
-  "description": "Zero-fork, zero-cloud FIPS 204 ML-DSA-65 receipt signing and fail-closed separation-of-duties gate for OpenFactory",
+  "version": "0.2.0-alpha.1",
+  "description": "Zero-fork, zero-cloud FIPS 204 ML-DSA-65 receipt signing and fail-closed Factory control-plane gate for OpenFactory",
   "type": "module",
   "license": "Apache-2.0",
   "engines": {
@@ -12,7 +12,8 @@
     "qorhub-gate": "./bin/qorhub-gate.mjs",
     "qorhub-export": "./bin/qorhub-export.mjs",
     "qorhub-keygen": "./bin/qorhub-keygen.mjs",
-    "qorhub-delegate": "./bin/qorhub-delegate.mjs"
+    "qorhub-delegate": "./bin/qorhub-delegate.mjs",
+    "qorhub-intent": "./bin/qorhub-intent.mjs"
   },
   "scripts": {
     "demo": "node demo/run.mjs",

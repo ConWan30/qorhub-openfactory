@@ -20,6 +20,12 @@ import {
   loadCapabilities,
   verifyCapabilityChain,
 } from "./delegation.mjs";
+import {
+  extractIntentBinding,
+  loadIntent,
+  resultsMatch,
+  runAcceptanceChecks,
+} from "./intent.mjs";
 
 export const STATUS_PASS = "CRYPTOGRAPHIC_CHAIN_VALID_UNANCHORED";
 export const STATUS_BLOCK = "FAIL_CLOSED_BLOCK";
@@ -151,6 +157,7 @@ export function evaluateGate(opts = {}) {
     "independent_reviewer",
     target
   );
+  const verifierEntry = selectLatestReceipt(allEntries, "verifier", target);
 
   const builderEval = evaluateSignedRole({
     entry: builderEntry,
@@ -469,6 +476,13 @@ export function evaluateGate(opts = {}) {
         checkEnvelopeSignature(approverEntry, opts.qorhubBin).thumbprint,
       ]);
     }
+    if (verifierEntry) {
+      roleEntries.push([
+        "verifier",
+        verifierEntry,
+        checkEnvelopeSignature(verifierEntry, opts.qorhubBin).thumbprint,
+      ]);
+    }
 
     const delegationDetails = {};
     const delegationReasons = [];
@@ -541,6 +555,133 @@ export function evaluateGate(opts = {}) {
     );
   }
 
+  if (policyRes.ok && policyRes.policy.require_intent_reverification) {
+    const intentRes = loadIntent(cwd, opts);
+    const intentReasons = [];
+    const intentMissing = [];
+    const details = {
+      intent_digest: intentRes.ok ? intentRes.digest : null,
+      gate_rerun: null,
+      verifier: null,
+    };
+
+    if (!intentRes.ok) {
+      intentReasons.push("FAIL_INTENT_MISSING");
+      intentMissing.push("intent");
+    }
+
+    const boundEntries = [
+      ["builder", builderEntry],
+      ["reviewer", reviewerEntry],
+      ["verifier", verifierEntry],
+    ];
+    if (intentRes.ok) {
+      for (const [role, entry] of boundEntries) {
+        if (!entry) continue;
+        const binding = extractIntentBinding(entry.envelope.payload);
+        if (!binding || binding.digest !== intentRes.digest) {
+          intentReasons.push("FAIL_INTENT_DIGEST_MISMATCH");
+          intentMissing.push(`${role}.predicate.intent.digest`);
+        }
+      }
+    }
+
+    if (!verifierEntry) {
+      intentReasons.push("FAIL_MISSING_VERIFIER_RECEIPT");
+      intentMissing.push("verifier_receipt");
+    } else {
+      const verifierEval = evaluateSignedRole({
+        entry: verifierEntry,
+        role: "verifier",
+        target,
+        qorhubBin: opts.qorhubBin,
+        requireReadyVerdict: true,
+        missingCode: "FAIL_MISSING_VERIFIER_RECEIPT",
+        headMismatchCode: "FAIL_VERIFIER_HEAD_MISMATCH",
+        treeDriftCode: "FAIL_TREE_DRIFT_AFTER_VERIFY",
+        verdictFailCode: "FAIL_VERIFIER_VERDICT_NOT_READY",
+      });
+      const vSeat = verifierEntry.envelope.payload.seat;
+      const vThumb = verifierEval.thumbprint;
+      const vAllowed = seatAllowsRole(
+        seatRule(policyRes.policy, vSeat),
+        "verifier",
+        vThumb
+      );
+      if (!verifierEval.ok) intentReasons.push(...verifierEval.reasons);
+      if (!vAllowed) intentReasons.push("FAIL_POLICY_SEAT_OR_KEY_NOT_ALLOWED");
+      if (vThumb && builderThumbprint && vThumb === builderThumbprint) {
+        intentReasons.push("FAIL_SELF_APPROVAL_SAME_SIGNER");
+      }
+      if (vThumb && reviewerThumbprint && vThumb === reviewerThumbprint) {
+        intentReasons.push("FAIL_VERIFIER_NOT_INDEPENDENT");
+      }
+      details.verifier = {
+        seat: vSeat,
+        key_thumbprint: vThumb,
+        claimed: verifierEntry.envelope.payload.predicate?.verification || null,
+      };
+    }
+
+    if (intentRes.ok) {
+      const rerun = runAcceptanceChecks(cwd, intentRes.intent.acceptance_checks);
+      details.gate_rerun = rerun;
+      if (!rerun.all_passed) {
+        intentReasons.push("FAIL_ACCEPTANCE_CHECK_FAILED");
+      }
+      const claimed = verifierEntry?.envelope?.payload?.predicate?.verification;
+      if (!claimed || claimed.reran !== true) {
+        intentReasons.push("FAIL_VERIFIER_RESULT_MISSING");
+        intentMissing.push("verifier.predicate.verification");
+      } else if (!resultsMatch(claimed.results, rerun.results)) {
+        intentReasons.push("FAIL_VERIFIER_CLAIM_MISMATCH");
+      } else if (claimed.all_passed === true && !rerun.all_passed) {
+        intentReasons.push("FAIL_VERIFIER_CLAIM_MISMATCH");
+      }
+    }
+
+    if (policyRes.policy.require_delegation && intentRes.ok) {
+      const capabilityEntries = loadCapabilities({
+        cwd,
+        capabilitiesDir: opts.capabilitiesDir,
+      });
+      for (const entry of capabilityEntries) {
+        const digest = entry.envelope?.payload?.intent_digest;
+        if (digest && digest !== intentRes.digest) {
+          intentReasons.push("FAIL_INTENT_DIGEST_MISMATCH");
+        }
+      }
+      const builderBinding = extractIntentBinding(builderEntry?.envelope?.payload);
+      const capsHaveIntent = capabilityEntries.some(
+        (e) => e.envelope?.payload?.intent_digest === intentRes.digest
+      );
+      if (!capsHaveIntent) {
+        intentReasons.push("FAIL_INTENT_NOT_BOUND_TO_DELEGATION");
+        intentMissing.push("capability.intent_digest");
+      }
+      void builderBinding;
+    }
+
+    checks.intent_reverification = intentReasons.length === 0;
+    for (const code of intentReasons) reasonCodes.add(code);
+    addPolicy(
+      policies,
+      "intent_reverification",
+      checks.intent_reverification ? "pass" : "fail",
+      checks.intent_reverification
+        ? "Intent digest, chain of custody, and independent re-verification all match"
+        : Array.from(new Set(intentReasons)).join(", "),
+      { missing: Array.from(new Set(intentMissing)), details }
+    );
+  } else {
+    addPolicy(
+      policies,
+      "intent_reverification",
+      "skip",
+      "Policy does not require request-to-release intent re-verification"
+    );
+  }
+
   const requiredChecks = [
     "builder_receipt_valid",
     "reviewer_receipt_valid",
@@ -557,6 +698,9 @@ export function evaluateGate(opts = {}) {
     requiredChecks.push("approver_receipt_valid");
   }
   if (checks.delegation_valid !== undefined) requiredChecks.push("delegation_valid");
+  if (checks.intent_reverification !== undefined) {
+    requiredChecks.push("intent_reverification");
+  }
 
   const allPassed =
     requiredChecks.every((name) => checks[name] === true) && reasonCodes.size === 0;
@@ -566,6 +710,7 @@ export function evaluateGate(opts = {}) {
     .flatMap((p) => (p.missing.length > 0 ? p.missing : [p.id]));
 
   return {
+    schema_version: "qorhub-openfactory/gate-decision/v1",
     status: allPassed ? STATUS_PASS : STATUS_BLOCK,
     decision: allPassed ? "PASS" : "BLOCKED",
     verdict: allPassed ? "ready" : "not ready",
@@ -598,5 +743,11 @@ export function evaluateGate(opts = {}) {
         : null
     ),
     taint: taint.details,
+    verifier: summarizeReceipt(
+      verifierEntry,
+      verifierEntry
+        ? checkEnvelopeSignature(verifierEntry, opts.qorhubBin).thumbprint
+        : null
+    ),
   };
 }

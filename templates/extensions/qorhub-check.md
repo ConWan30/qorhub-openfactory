@@ -11,7 +11,7 @@ Run the deterministic, zero-LLM QorHub gate before any task can reach the human 
 ## Check Command
 
 ```bash
-qorhub-gate
+qorhub-gate --json
 ```
 
 ## What Must Pass
@@ -21,7 +21,11 @@ qorhub-gate
 3. **Distinct signers:** Builder and reviewer carry different `qorkey:sha256:...` key thumbprints (blocks skipped review and self-approval).
 4. **Handover consistency:** Recorded handover digest matches the signed receipt bytes.
 5. **Policy seats allowed:** Both seats and key thumbprints are explicitly permitted by `.qorhub/sod-policy.json`.
+6. **Model diversity (optional):** When policy requires it, reviewer and optional approver model family/vendor differ from the builder.
+7. **Taint gating (optional):** Tainted work needs the extra review, human approval, or model-diverse review named by policy.
+8. **Delegation (optional):** Every receipt stays inside a signed, unexpired, non-widening capability chain.
+9. **Intent re-verification (optional):** Intent digest, chain of custody, and independent re-run checks all match.
 
 ## Failure Behavior
 
-If any check fails, `qorhub-gate` exits `1` and emits `Verdict: not ready` with exact `FAIL_*` reason codes. Stop the merge and return the task for correction. Enforce this with a required check.
+If any check fails, `qorhub-gate` exits `1` and emits `Verdict: not ready` with exact `FAIL_*` reason codes. The JSON report lists each policy as `pass`, `fail`, or `skip`, plus `missing_proof` for a `BLOCKED` decision. Stop the merge and return the task for correction. Enforce this with a required check.

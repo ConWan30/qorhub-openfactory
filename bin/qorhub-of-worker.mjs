@@ -24,6 +24,8 @@ Options:
   --tool <name>               Repeatable tool name recorded on the receipt
   --capability <digest>       Capability digest authorizing this seat
   --capabilities-dir <dir>    Read capabilities from a directory
+  --intent-file <path>        Intent document (default: .qorhub/intent.json)
+  --intent-digest <hex>       Bind an explicit intent digest
   --help                      Show this help
 `);
 }
@@ -68,6 +70,10 @@ function parseArgs(argv) {
       opts.capabilityDigest = argv[++i];
     } else if (arg === "--capabilities-dir") {
       opts.capabilitiesDir = argv[++i];
+    } else if (arg === "--intent-file") {
+      opts.intentFile = argv[++i];
+    } else if (arg === "--intent-digest") {
+      opts.intentDigest = argv[++i];
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }

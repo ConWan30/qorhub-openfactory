@@ -74,6 +74,8 @@ export function loadPolicy(cwd, opts = {}) {
     parsed.require_model_diversity = normalizeDiversityPolicy(parsed);
     parsed.taint_policy = normalizeTaintPolicy(parsed);
     parsed.require_delegation = parsed.require_delegation === true;
+    parsed.require_intent_reverification =
+      parsed.require_intent_reverification === true;
     return { ok: true, source, policy: parsed };
   } catch (err) {
     return { ok: false, source, error: `Invalid JSON: ${err.message}` };
