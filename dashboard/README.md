@@ -43,5 +43,10 @@ release enables all four policies and passes them together.
    `{ "releases": [ { "id", "title", "decision", "receipts" } ] }` shows a
    pipeline of several releases.
 
+The console groups releases by feature and filters them by status. Trust
+events default to the selected release. The inspector leads with the ship
+verdict, missing proof, and failing policies. Passing and skipped policy
+rows stay behind a toggle. Long hashes are truncated and copy on click.
+
 The viewer labels itself as a display of gate output. Treat `qorhub-gate`
 as the authority.

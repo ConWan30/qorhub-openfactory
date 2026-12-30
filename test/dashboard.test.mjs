@@ -87,6 +87,11 @@ describe("read-only factory dashboard", () => {
     assert.match(html, /READ-ONLY VIEWER/);
     assert.match(html, /DOES NOT VERIFY SIGNATURES/);
     assert.match(html, /sample-data\.js/);
+    assert.match(html, /id="filters"/);
+    assert.match(html, /id="toggle-events"/);
+    const app = fs.readFileSync(path.join(DASH, "app.js"), "utf8");
+    assert.match(app, /Show passing and skipped policies/);
+    assert.match(app, /data-filter/);
 
     const bundle = JSON.parse(fs.readFileSync(path.join(DASH, "data", "factory.json"), "utf8"));
     assert.equal(bundle.schema_version, "qorhub-factory/dashboard-bundle/v1");
