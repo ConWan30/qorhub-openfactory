@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Generate Agent Passport v0 demo artifacts from real CLI runs.
- * A later dashboard passport view can consume demo/passport/bundle.json.
+ * The dashboard Passports view reads a copy of demo/passport/bundle.json.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -40,7 +40,7 @@ function futureExpiry() {
   return new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
 }
 
-export function generatePassportDemo() {
+export function generatePassportDemo({ write = true } = {}) {
   const fx = createTestFixture();
   const work = fx.baseDir;
   try {
@@ -266,7 +266,7 @@ export function generatePassportDemo() {
       schema_version: "qorhub-factory/passport-bundle/v0",
       generated_from: "qorhub-passport and qorhub-gate CLI demo runs",
       viewer_notice:
-        "This file is sample passport output from real ML-DSA-65 CLI runs. A later dashboard view may display it and does not verify signatures.",
+        "This file is sample passport output from real ML-DSA-65 CLI runs. The dashboard Passports view displays it and does not verify signatures.",
       passports: {
         "claude-builder": JSON.parse(fs.readFileSync(passportFiles["claude-builder"], "utf8")),
         "codex-reviewer": JSON.parse(fs.readFileSync(passportFiles["codex-reviewer"], "utf8")),
@@ -281,25 +281,27 @@ export function generatePassportDemo() {
       reputation: reputations,
     };
 
-    fs.mkdirSync(OUT_DIR, { recursive: true });
-    writeJson(path.join(OUT_DIR, "bundle.json"), bundle);
+    if (write) {
+      fs.mkdirSync(OUT_DIR, { recursive: true });
+      writeJson(path.join(OUT_DIR, "bundle.json"), bundle);
 
-    writeJson(path.join(VECTOR_DIR, "passport-v0.json"), bundle.passports["claude-builder"]);
-    writeJson(path.join(VECTOR_DIR, "stamp-v0.json"), bundle.stamps[0]);
-    writeJson(path.join(VECTOR_DIR, "stamp-book-v0.json"), bundle.stamp_book);
-    writeJson(path.join(VECTOR_DIR, "reputation-v0.json"), bundle.reputation["claude-builder"]);
-    writeJson(path.join(VECTOR_DIR, "invalid-passport-v0.json"), {
-      schema_version: "qorhub-openfactory/passport/v0",
-      passport_id: "pass-invalid",
-      signer_thumbprint: "qorkey:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      timestamp_utc: "2026-12-30T00:00:00.000Z",
-      _type: "https://in-toto.io/Statement/v1",
-      subject: [],
-      predicateType: "https://qorhub.dev/attestation/openfactory-agent-passport/v0",
-      predicate: {
-        agent_seat: "claude-builder",
-      },
-    });
+      writeJson(path.join(VECTOR_DIR, "passport-v0.json"), bundle.passports["claude-builder"]);
+      writeJson(path.join(VECTOR_DIR, "stamp-v0.json"), bundle.stamps[0]);
+      writeJson(path.join(VECTOR_DIR, "stamp-book-v0.json"), bundle.stamp_book);
+      writeJson(path.join(VECTOR_DIR, "reputation-v0.json"), bundle.reputation["claude-builder"]);
+      writeJson(path.join(VECTOR_DIR, "invalid-passport-v0.json"), {
+        schema_version: "qorhub-openfactory/passport/v0",
+        passport_id: "pass-invalid",
+        signer_thumbprint: "qorkey:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        timestamp_utc: "2026-12-30T00:00:00.000Z",
+        _type: "https://in-toto.io/Statement/v1",
+        subject: [],
+        predicateType: "https://qorhub.dev/attestation/openfactory-agent-passport/v0",
+        predicate: {
+          agent_seat: "claude-builder",
+        },
+      });
+    }
 
     return bundle;
   } finally {

@@ -15,7 +15,7 @@
       <header class="topbar">
         <div>
           <p class="eyebrow"><span class="live-dot"></span> QorHub Factory</p>
-          <h1>Operations console</h1>
+          <h1 id="page-title">Operations console</h1>
         </div>
         <div class="topbar-meta">
           <span class="badge viewer">READ-ONLY VIEWER</span>
@@ -23,54 +23,115 @@
         </div>
       </header>
 
-      <p class="notice">
-        Viewer for <code>gate-decision/v1</code> output. It does not verify signatures.
-      </p>
+      <nav class="view-tabs" role="tablist" aria-label="Dashboard views">
+        <button id="tab-releases" class="tab active" type="button" role="tab" aria-selected="true" data-view="releases">Releases</button>
+        <button id="tab-passports" class="tab" type="button" role="tab" aria-selected="false" data-view="passports">Passports</button>
+      </nav>
 
-      <section class="toolbar">
-        <label class="file-load">
-          Load gate JSON
-          <input id="file-input" type="file" accept="application/json,.json" />
-        </label>
-        <button id="reset-sample" type="button">Reload sample data</button>
-        <span id="source-label" class="mono">sample: dashboard/data/factory.json</span>
-      </section>
+      <div id="view-releases">
+        <p class="notice">
+          Viewer for <code>gate-decision/v1</code> output. It does not verify signatures.
+        </p>
 
-      <section class="overview" id="overview"></section>
-
-      <section class="panel custody-strip">
-        <div class="panel-head">
-          <h2>Chain of custody</h2>
-          <span class="hint">select a node</span>
-        </div>
-        <div id="chain" class="chain"></div>
-      </section>
-
-      <div class="workspace">
-        <section class="panel pipeline-panel">
-          <div class="panel-head">
-            <h2>Releases</h2>
-            <div id="filters" class="filters" role="toolbar" aria-label="Filter releases"></div>
-          </div>
-          <div id="pipeline" class="pipeline"></div>
+        <section class="toolbar">
+          <label class="file-load">
+            Load gate JSON
+            <input id="file-input" type="file" accept="application/json,.json" />
+          </label>
+          <button id="reset-sample" type="button">Reload sample data</button>
+          <span id="source-label" class="mono">sample: dashboard/data/factory.json</span>
         </section>
 
-        <section class="panel custody-panel">
+        <section class="overview" id="overview"></section>
+
+        <section class="panel custody-strip">
           <div class="panel-head">
-            <h2>Inspector</h2>
-            <span class="hint">selected release</span>
+            <h2>Chain of custody</h2>
+            <span class="hint">select a node</span>
           </div>
-          <div id="inspector" class="inspector"></div>
-          <div class="events-head">
-            <h2>Trust events</h2>
-            <button id="toggle-events" type="button">Show all</button>
+          <div id="chain" class="chain"></div>
+        </section>
+
+        <div class="workspace">
+          <section class="panel pipeline-panel">
+            <div class="panel-head">
+              <h2>Releases</h2>
+              <div id="filters" class="filters" role="toolbar" aria-label="Filter releases"></div>
+            </div>
+            <div id="pipeline" class="pipeline"></div>
+          </section>
+
+          <section class="panel custody-panel">
+            <div class="panel-head">
+              <h2>Inspector</h2>
+              <span class="hint">selected release</span>
+            </div>
+            <div id="inspector" class="inspector"></div>
+            <div class="events-head">
+              <h2>Trust events</h2>
+              <button id="toggle-events" type="button">Show all</button>
+            </div>
+            <ol id="timeline" class="timeline"></ol>
+          </section>
+        </div>
+      </div>
+
+      <div id="view-passports" hidden>
+        <p class="notice">
+          Viewer for <code>passport-bundle/v0</code> output. It does not verify signatures.
+        </p>
+
+        <section class="toolbar">
+          <label class="file-load">
+            Load passport JSON
+            <input id="passport-file-input" type="file" accept="application/json,.json" />
+          </label>
+          <button id="reset-passport-sample" type="button">Reload sample data</button>
+          <span id="passport-source-label" class="mono">sample: dashboard/data/passport.json</span>
+        </section>
+
+        <div class="passport-workspace">
+          <section class="panel agent-panel">
+            <div class="panel-head">
+              <h2>Agents</h2>
+              <span class="hint">select a passport</span>
+            </div>
+            <div id="agent-list" class="agent-list"></div>
+          </section>
+
+          <section class="panel passport-card-panel">
+            <div class="panel-head">
+              <h2>Passport</h2>
+              <span class="hint">displayed credential</span>
+            </div>
+            <div id="passport-card" class="passport-card"></div>
+          </section>
+
+          <section class="panel reputation-panel">
+            <div class="panel-head">
+              <h2>Earned reputation</h2>
+              <span class="hint">recomputable</span>
+            </div>
+            <div id="reputation" class="reputation"></div>
+          </section>
+        </div>
+
+        <section class="panel stamp-panel">
+          <div class="panel-head">
+            <h2>Stamp book</h2>
+            <span class="hint">select a stamp</span>
           </div>
-          <ol id="timeline" class="timeline"></ol>
+          <div id="stamp-stage" class="stamp-stage">
+            <div id="stamp-book" class="stamp-book"></div>
+            <div id="stamp-inspector" class="stamp-inspector" hidden></div>
+          </div>
         </section>
       </div>
     </div>
 
     <script src="./data/sample-data.js"></script>
+    <script src="./data/passport-data.js"></script>
     <script src="./app.js"></script>
+    <script src="./passport-view.js"></script>
   </body>
 </html>

@@ -293,8 +293,9 @@ to write stamps after a `PASS`. Policies that omit these fields keep the
 previous gate behavior.
 
 Regenerate the committed demo bundle from real CLI runs with
-`npm run passport:demo`. A later dashboard passport view can read
-`demo/passport/bundle.json`. This change does not add that view.
+`npm run passport:demo`. Copy it into the dashboard with
+`npm run dashboard:passport`. The static dashboard **Passports** tab
+displays that bundle and does not verify signatures.
 
 ### Worked example
 
@@ -309,9 +310,10 @@ Regenerate the committed demo bundle from real CLI runs with
 ## Dashboard and specification
 
 The [Factory dashboard](./dashboard/README.md) is a static, read-only viewer
-of `gate-decision/v1` JSON. It ships with sample data generated from real
-`qorhub-gate --json` runs, including the original demo cases and pass/fail
-runs for the four Factory policies. It does not verify signatures. Open it with:
+of `gate-decision/v1` JSON and Agent Passport bundles. It ships with sample
+data generated from real `qorhub-gate --json` and `qorhub-passport` runs,
+including the original demo cases and pass/fail runs for the four Factory
+policies. It does not verify signatures. Open it with:
 
 ```bash
 python3 -m http.server 4173 --directory dashboard
