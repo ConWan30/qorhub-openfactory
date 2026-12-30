@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qorhub.dev/schemas/openfactory/sod-policy-v1.json",
+  "title": "qorhub-openfactory/sod-policy/v1",
+  "type": "object",
+  "required": ["schema_version", "seats"],
+  "properties": {
+    "schema_version": { "const": "qorhub-openfactory/sod-policy/v1" },
+    "require_distinct_signers": { "type": "boolean" },
+    "require_model_diversity": { "type": "object" },
+    "taint_policy": { "type": "object" },
+    "require_delegation": { "type": "boolean" },
+    "require_intent_reverification": { "type": "boolean" },
+    "delegators": { "type": "object" },
+    "seats": { "type": "object" }
+  }
+}

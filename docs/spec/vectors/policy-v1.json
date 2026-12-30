@@ -1,0 +1,14 @@
+{
+  "schema_version": "qorhub-openfactory/sod-policy/v1",
+  "require_distinct_signers": true,
+  "seats": {
+    "claude-builder": {
+      "roles": ["builder"],
+      "key_thumbprint": "qorkey:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "codex-reviewer": {
+      "roles": ["reviewer"],
+      "key_thumbprint": "qorkey:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  }
+}

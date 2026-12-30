@@ -1,0 +1,17 @@
+{
+  "schema_version": "qorhub-openfactory/capability/v1",
+  "capability_id": "cap-example",
+  "issuer_seat": "human-root",
+  "issuer_thumbprint": "qorkey:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "signer_thumbprint": "qorkey:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "subject_seat": "claude-builder",
+  "subject_thumbprint": "qorkey:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "allowed_paths": ["app.js"],
+  "allowed_actions": ["write", "read"],
+  "allowed_tools": ["node"],
+  "expires_utc": "2026-12-31T00:00:00.000Z",
+  "parent_capability_digest": null,
+  "intent_digest": null,
+  "nonce": "00",
+  "timestamp_utc": "2026-12-30T00:00:00.000Z"
+}

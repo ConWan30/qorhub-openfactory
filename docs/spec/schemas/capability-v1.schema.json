@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qorhub.dev/schemas/openfactory/capability-v1.json",
+  "title": "qorhub-openfactory/capability/v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "capability_id",
+    "issuer_seat",
+    "issuer_thumbprint",
+    "signer_thumbprint",
+    "subject_seat",
+    "subject_thumbprint",
+    "allowed_paths",
+    "allowed_actions",
+    "allowed_tools",
+    "expires_utc",
+    "timestamp_utc"
+  ],
+  "properties": {
+    "schema_version": { "const": "qorhub-openfactory/capability/v1" },
+    "capability_id": { "type": "string", "minLength": 1 },
+    "issuer_seat": { "type": "string" },
+    "issuer_thumbprint": { "type": "string", "pattern": "^qorkey:sha256:[0-9a-f]{64}$" },
+    "signer_thumbprint": { "type": "string", "pattern": "^qorkey:sha256:[0-9a-f]{64}$" },
+    "subject_seat": { "type": "string" },
+    "subject_thumbprint": { "type": "string", "pattern": "^qorkey:sha256:[0-9a-f]{64}$" },
+    "allowed_paths": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "allowed_actions": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "allowed_tools": { "type": "array", "items": { "type": "string" } },
+    "expires_utc": { "type": "string" },
+    "not_before_utc": { "type": "string" },
+    "parent_capability_digest": { "type": ["string", "null"] },
+    "intent_digest": { "type": ["string", "null"] },
+    "nonce": { "type": "string" },
+    "timestamp_utc": { "type": "string" }
+  }
+}

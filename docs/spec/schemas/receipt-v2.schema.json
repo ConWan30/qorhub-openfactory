@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qorhub.dev/schemas/openfactory/receipt-v2.json",
+  "title": "qorhub-openfactory/receipt/v2",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "run_id",
+    "role",
+    "seat",
+    "head_sha",
+    "tree_sha256",
+    "verdict",
+    "handover_sha256",
+    "signer_thumbprint",
+    "timestamp_utc"
+  ],
+  "properties": {
+    "schema_version": { "const": "qorhub-openfactory/receipt/v2" },
+    "run_id": { "type": "string", "minLength": 1 },
+    "role": {
+      "type": "string",
+      "enum": ["builder", "reviewer", "approver", "independent_reviewer", "verifier"]
+    },
+    "seat": { "type": "string", "pattern": "^[a-zA-Z0-9._-]+$" },
+    "head_sha": { "type": "string", "minLength": 7 },
+    "tree_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "verdict": { "type": "string", "enum": ["built", "ready", "not ready"] },
+    "handover_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "signer_thumbprint": { "type": "string", "pattern": "^qorkey:sha256:[0-9a-f]{64}$" },
+    "timestamp_utc": { "type": "string", "minLength": 1 },
+    "_type": { "const": "https://in-toto.io/Statement/v1" },
+    "subject": { "type": "array", "minItems": 1 },
+    "predicateType": { "type": "string" },
+    "predicate": { "type": "object" }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "schema_version": "qorhub-openfactory/receipt/v1",
+  "run_id": "legacy",
+  "role": "builder",
+  "seat": "claude-builder",
+  "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "tree_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "verdict": "built",
+  "handover_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "signer_thumbprint": "qorkey:sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "timestamp_utc": "2026-12-30T00:00:00.000Z"
+}

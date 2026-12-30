@@ -12,6 +12,9 @@ This repository is also the first data source for a QorHub Factory control
 plane: model-diverse review, signed taint tracking, narrowing delegation,
 and request-to-release re-verification. Existing v1 receipts still verify.
 
+- Read-only dashboard: [dashboard/](./dashboard/) ([how to open](./dashboard/README.md))
+- Open specification: [docs/spec/](./docs/spec/)
+
 ## Run the demo
 
 Install Git, Node.js 18+ with npm, and QorHub 2.0.0-rc.3. Put `qorhub` on
@@ -252,6 +255,21 @@ See `templates/sod-policy.factory.json.example` and
 5. If the builder consumed a PR comment, an independent reviewer and a human approver also sign.
 6. The verifier re-runs the acceptance checks and signs the observed results.
 7. `qorhub-gate --json` returns `PASS` only when every enabled policy matches the current tree.
+
+## Dashboard and specification
+
+The [Factory dashboard](./dashboard/README.md) is a static, read-only viewer
+of `gate-decision/v1` JSON. It ships with sample data from the demo and does
+not verify signatures. Open it with:
+
+```bash
+python3 -m http.server 4173 --directory dashboard
+```
+
+The [open specification](./docs/spec/SPEC.md) defines receipt, capability,
+intent, policy, and gate-decision formats, JSON Schemas, failure codes,
+in-toto/DSSE mapping, and conformance rules. `npm test` validates the
+schemas against the published test vectors.
 
 ## Honest Limits
 
