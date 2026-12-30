@@ -35,6 +35,11 @@ import {
   verifyPassport,
 } from "./passport.mjs";
 import { evaluateTestIntegrity } from "./test-integrity.mjs";
+import {
+  applyFactoryPresetToPolicy,
+  evaluateFactoryPreset,
+  readOpenFactoryLayout,
+} from "./openfactory-preset.mjs";
 
 export const STATUS_PASS = "CRYPTOGRAPHIC_CHAIN_VALID_UNANCHORED";
 export const STATUS_BLOCK = "FAIL_CLOSED_BLOCK";
@@ -152,6 +157,23 @@ export function evaluateGate(opts = {}) {
   const policyRes = loadPolicy(cwd, opts);
   if (!policyRes.ok) {
     reasonCodes.add("FAIL_POLICY_MISSING_OR_INVALID");
+  }
+
+  let factoryLayout = null;
+  if (opts.factoryDir) {
+    factoryLayout = readOpenFactoryLayout({
+      cwd,
+      factoryDir: opts.factoryDir,
+      policyRef: opts.policyRef,
+    });
+    if (factoryLayout.ok && policyRes.ok && opts.workflow) {
+      const applied = applyFactoryPresetToPolicy(policyRes.policy, {
+        workflow: opts.workflow,
+        layout: factoryLayout,
+        requireModelDiversity: opts.requireModelDiversity === true,
+      });
+      if (applied.ok) policyRes.policy = applied.policy;
+    }
   }
 
   const allEntries = opts.receiptsDir
@@ -691,6 +713,32 @@ export function evaluateGate(opts = {}) {
     );
   }
 
+  if (opts.factoryDir) {
+    const preset = evaluateFactoryPreset({
+      cwd,
+      factoryDir: opts.factoryDir,
+      policyRef: opts.policyRef,
+      layout: factoryLayout,
+      policy: policyRes.ok ? policyRes.policy : null,
+      workflow: opts.workflow,
+      requireModelDiversity: opts.requireModelDiversity === true,
+      builderThumbprint,
+      reviewerThumbprint,
+      reviewerSeat: reviewerEntry?.envelope?.payload?.seat || null,
+    });
+    checks.factory_preset = preset.ok;
+    for (const code of preset.reasons) reasonCodes.add(code);
+    addPolicy(
+      policies,
+      "factory_preset",
+      preset.ok ? "pass" : "fail",
+      preset.ok
+        ? "OpenFactory factory seats, workflow defaults, and distinct lead/builder/reviewer keys match"
+        : preset.reasons.join(", "),
+      { missing: preset.missing, details: preset.details || { source: factoryLayout?.source || null } }
+    );
+  }
+
   const passportDetails = {};
   if (policyRes.ok && policyRes.policy.require_test_integrity) {
     const integrity = evaluateTestIntegrity({
@@ -830,6 +878,7 @@ export function evaluateGate(opts = {}) {
   if (checks.intent_reverification !== undefined) {
     requiredChecks.push("intent_reverification");
   }
+  if (checks.factory_preset !== undefined) requiredChecks.push("factory_preset");
   if (checks.test_integrity !== undefined) requiredChecks.push("test_integrity");
   if (checks.passport_valid !== undefined) requiredChecks.push("passport_valid");
 

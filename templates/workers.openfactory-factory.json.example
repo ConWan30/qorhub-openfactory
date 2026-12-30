@@ -1,0 +1,20 @@
+{
+  "workers": [
+    {
+      "name": "builder",
+      "command": "qorhub-of-worker",
+      "run": {
+        "builder": ["--role", "builder", "--seat", "builder", "--agent-cmd", "claude -p -- \"$OPENFACTORY_TASK\"", "--task", "{task}"],
+        "reviewer": ["--role", "reviewer", "--seat", "builder", "--agent-cmd", "echo 'Builder seat cannot review' >&2; exit 1", "--task", "{task}"]
+      }
+    },
+    {
+      "name": "reviewer",
+      "command": "qorhub-of-worker",
+      "run": {
+        "builder": ["--role", "builder", "--seat", "reviewer", "--agent-cmd", "echo 'Reviewer seat cannot build' >&2; exit 1", "--task", "{task}"],
+        "reviewer": ["--role", "reviewer", "--seat", "reviewer", "--agent-cmd", "codex exec -- \"$OPENFACTORY_TASK\"", "--task", "{task}"]
+      }
+    }
+  ]
+}
