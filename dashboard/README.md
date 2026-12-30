@@ -1,7 +1,8 @@
 # QorHub Factory dashboard
 
-Static, read-only viewer for `qorhub-openfactory/gate-decision/v1` output.
-It does not verify signatures, re-run policy, or sign in.
+Static, read-only viewer for `qorhub-openfactory/gate-decision/v1` and
+`qorhub-factory/passport-bundle/v0` output. It does not verify signatures,
+re-run policy, or sign in.
 
 ## Open it
 
@@ -14,7 +15,8 @@ python3 -m http.server 4173 --directory dashboard
 Then open `http://127.0.0.1:4173/`.
 
 The page also works from `dashboard/index.html` via `file://` because the
-sample bundle is embedded in `dashboard/data/sample-data.js`.
+sample bundles are embedded in `dashboard/data/sample-data.js` and
+`dashboard/data/passport-data.js`.
 
 No build step is required. This is a static site: HTML, CSS, and JavaScript.
 Motion is CSS and a short count-up. Browsers that request reduced motion
@@ -50,3 +52,25 @@ rows stay behind a toggle. Long hashes are truncated and copy on click.
 
 The viewer labels itself as a display of gate output. Treat `qorhub-gate`
 as the authority.
+
+## Passports view
+
+The **Passports** tab reads `dashboard/data/passport.json`, a copy of the
+real CLI bundle in `demo/passport/bundle.json`:
+
+```bash
+npm run passport:demo
+npm run dashboard:passport
+```
+
+The view lists each agent, shows the passport card (identity, truncated
+`qorkey:sha256:...` thumbprint, principal binding, model family and vendor,
+validity window, root capability digest, and the reserved `ioID` slot),
+and displays the earned reputation summary with evidence digests behind a
+toggle. The stamp book is a grid of signed verifier stamps. Click a stamp
+to inspect the full stamp JSON.
+
+**Load passport JSON** accepts a `passport-bundle/v0` document or a single
+`passport/v0` envelope. Status labels (`VALID`, `EXPIRED`, `REVOKED`) are
+display fields derived from the recorded dates and revocation flag. The
+page does not verify signatures. Treat `qorhub-passport` as the authority.

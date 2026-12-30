@@ -1,7 +1,7 @@
 {
   "schema_version": "qorhub-factory/passport-bundle/v0",
   "generated_from": "qorhub-passport and qorhub-gate CLI demo runs",
-  "viewer_notice": "This file is sample passport output from real ML-DSA-65 CLI runs. A later dashboard view may display it and does not verify signatures.",
+  "viewer_notice": "This file is sample passport output from real ML-DSA-65 CLI runs. The dashboard Passports view displays it and does not verify signatures.",
   "passports": {
     "claude-builder": {
       "schema_version": "qorhub-openfactory/envelope/v1",
