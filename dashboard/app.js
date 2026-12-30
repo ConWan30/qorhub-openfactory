@@ -42,6 +42,71 @@ function receiptFor(release, role) {
   return (release.receipts || []).find((item) => item.envelope?.payload?.role === role) || null;
 }
 
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function policyRow(decision, id) {
+  return (decision.policies || []).find((policy) => policy.id === id) || null;
+}
+
+function capabilityFor(release, digest) {
+  if (!digest) return null;
+  return (release.capabilities || []).find((item) => item.digest === digest) || null;
+}
+
+function formatDelegation(release, predicate) {
+  const declared = predicate?.delegation;
+  if (!declared) return "not recorded";
+  const leaf = capabilityFor(release, declared.capability_digest);
+  const scope = leaf?.envelope?.payload;
+  if (!scope) {
+    return `capability ${declared.capability_digest || "unknown"} · chain ${(declared.chain_digests || []).length}`;
+  }
+  return [
+    `paths ${(scope.allowed_paths || []).join(", ") || "none"}`,
+    `actions ${(scope.allowed_actions || []).join(", ") || "none"}`,
+    `tools ${(scope.allowed_tools || []).join(", ") || "none"}`,
+    `expires ${scope.expires_utc || "unknown"}`,
+    `chain ${(declared.chain_digests || []).length}`,
+  ].join(" · ");
+}
+
+function formatTaint(decision, predicate) {
+  const record = predicate?.taint;
+  if (record) {
+    const sources = (record.sources || [])
+      .map((source) => `${source.type}:${(source.digest_sha256 || "").slice(0, 12)}`)
+      .join(", ");
+    const inherited = (record.inherited_from || []).length;
+    return record.consumed_untrusted_input || inherited
+      ? `tainted · sources ${sources || "none"} · inherited ${inherited}`
+      : "disclosed · no untrusted input";
+  }
+  if (decision.taint?.effective_tainted) {
+    const sources = (decision.taint.sources || [])
+      .map((source) => source.type || source)
+      .join(", ");
+    return `tainted${sources ? " · " + sources : ""}`;
+  }
+  if (decision.taint && decision.taint.effective_tainted === false) {
+    return "untainted";
+  }
+  return "not recorded";
+}
+
+function intentDigest(decision, predicate) {
+  return (
+    predicate?.intent?.digest ||
+    policyRow(decision, "intent_reverification")?.details?.intent_digest ||
+    null
+  );
+}
+
 function overviewCounts(releases) {
   const agents = new Set();
   let signed = 0;
@@ -102,7 +167,14 @@ function nodeState(release, node) {
     return status === "DRIFT" ? "DRIFT" : decision.checks?.reviewer_receipt_valid ? "SIGNED" : "INVALID";
   }
   if (node === "independent_verifier") {
-    if (decision.verifier || decision.independent_reviewer) return "SIGNED";
+    if (decision.verifier || decision.independent_reviewer) {
+      if (decision.verifier && decision.checks?.intent_reverification === false) return "CLAIMED";
+      return "SIGNED";
+    }
+    const missing = decision.missing_proof || [];
+    if (missing.includes("independent_reviewer_receipt") || missing.includes("verifier_receipt")) {
+      return "MISSING";
+    }
     return "NOT REQUIRED";
   }
   if (node === "policy_gate") return status === "DRIFT" ? "DRIFT" : decision.decision || "UNKNOWN";
@@ -156,9 +228,10 @@ function renderPipeline() {
     .map((release, index) => {
       const status = pipelineStatus(release.decision || {});
       const active = release.id === state.selectedId ? " active" : "";
+      const reason = (release.decision?.reason_codes || [])[0] || release.decision?.status || "no decision";
       return `<article class="release${active}" data-id="${release.id}" style="--i:${index}">
-        <div class="row"><strong>${release.title}</strong><span class="status ${status}">${status}</span></div>
-        <div class="muted mono">${release.decision?.head_sha || "no head"}</div>
+        <div class="row"><strong>${escapeHtml(release.title)}</strong><span class="status ${status}">${status}</span></div>
+        <div class="muted mono">${escapeHtml(reason)}</div>
       </article>`;
     })
     .join("");
@@ -191,7 +264,7 @@ function renderTimeline() {
   document.getElementById("timeline").innerHTML = events
     .map(
       (event, index) =>
-        `<li style="--i:${index}"><div class="when">${event.when || "unspecified"}</div><div>${event.text}</div></li>`
+        `<li style="--i:${index}"><div class="when">${escapeHtml(event.when || "unspecified")}</div><div>${escapeHtml(event.text)}</div></li>`
     )
     .join("");
 }
@@ -216,7 +289,8 @@ function renderChain() {
 }
 
 function field(label, value) {
-  return `<dt>${label}</dt><dd>${value ?? "not recorded"}</dd>`;
+  const text = value == null || value === "" ? "not recorded" : value;
+  return `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd>`;
 }
 
 function renderInspector() {
@@ -224,10 +298,10 @@ function renderInspector() {
   const decision = release.decision || {};
   const node = state.selectedNode;
   const summary = nodeModel(release, node);
-  const receipt = receiptFor(
-    release,
-    node === "independent_verifier" ? "verifier" : node
-  ) || receiptFor(release, node);
+  const receipt =
+    node === "independent_verifier"
+      ? receiptFor(release, "verifier") || receiptFor(release, "independent_reviewer")
+      : receiptFor(release, node);
   const payload = receipt?.envelope?.payload || {};
   const predicate = payload.predicate || {};
   const status = pipelineStatus(decision);
@@ -248,28 +322,24 @@ function renderInspector() {
     field("Artifact hash", summary?.tree_sha256 || payload.tree_sha256 || decision.tree_sha256),
     field("HEAD", summary?.head_sha || payload.head_sha || decision.head_sha),
     field("Timestamp", payload.timestamp_utc),
-    field("Delegation scope", predicate.delegation ? JSON.stringify(predicate.delegation) : "not recorded"),
-    field(
-      "Taint status",
-      predicate.taint
-        ? JSON.stringify(predicate.taint)
-        : decision.taint?.effective_tainted
-          ? "tainted"
-          : "not recorded"
-    ),
+    field("Delegation scope", formatDelegation(release, predicate)),
+    field("Taint status", formatTaint(decision, predicate)),
+    field("Intent digest", intentDigest(decision, predicate)),
+    field("Reason codes", (decision.reason_codes || []).join(", ") || "none"),
     field("Pipeline status", status),
   ];
 
   const policies = (decision.policies || [])
     .map(
       (policy) =>
-        `<div class="mono">${policy.id}: ${policy.result} · ${policy.reason || ""}</div>`
+        `<div class="policy-row ${escapeHtml(policy.result)}"><span class="mono">${escapeHtml(policy.id)}</span> ${escapeHtml(policy.result)} · ${escapeHtml(policy.reason || "")}</div>`
     )
     .join("");
 
   const missing =
     status === "BLOCKED" || status === "DRIFT"
-      ? `<p class="status ${status}">Missing proof: ${(decision.missing_proof || []).join(", ") || "see reason codes"}</p>`
+      ? `<p class="status ${status}">Missing proof: ${escapeHtml((decision.missing_proof || []).join(", ") || "see reason codes")}</p>
+         <p class="status ${status}">Failure: ${escapeHtml((decision.reason_codes || []).join(", ") || "see policy rows")}</p>`
       : "";
 
   const inspector = document.getElementById("inspector");
@@ -283,7 +353,7 @@ function renderInspector() {
     </details>
     <details>
       <summary>Raw gate decision</summary>
-      <pre>${JSON.stringify(decision, null, 2)}</pre>
+      <pre>${escapeHtml(JSON.stringify(decision, null, 2))}</pre>
     </details>
   `;
   inspector.style.animation = "none";
