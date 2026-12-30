@@ -14,6 +14,7 @@ and request-to-release re-verification. Existing v1 receipts still verify.
 
 - Read-only dashboard: [dashboard/](./dashboard/) ([how to open](./dashboard/README.md))
 - Open specification: [docs/spec/](./docs/spec/)
+- Agent Passport v0 demo bundle: [demo/passport/bundle.json](./demo/passport/bundle.json)
 
 ## Run the demo
 
@@ -246,6 +247,55 @@ the base branch, the same way policy is pinned. Missing verifier proof is
 See `templates/sod-policy.factory.json.example` and
 `templates/intent.json.example`.
 
+## Agent Passport v0
+
+An Agent Passport is a portable, verifiable credential an agent carries.
+It binds the agent's ML-DSA-65 key to a principal, names the root
+capability that bounds its permissions, records declared model identity,
+and can collect verifier stamps plus a recomputable reputation summary.
+Passport v0 uses ML-DSA-65 only. Hybrid Ed25519+ML-DSA, as used in the
+core QorHub repository, is future work. The reserved `ioid` field stays
+`null`; v0 does not talk to IoTeX or any other chain.
+
+Permissions stay in the existing `capability/v1` chain. The passport
+stores `root_capability_digest` rather than copying the grant.
+
+```bash
+qorhub-keygen --seat human-root
+qorhub-keygen --seat merge-gate
+qorhub-delegate issue --issuer-seat human-root --subject-seat claude-builder \
+  --paths app.js --actions write,read --tools node --expires 2026-12-31T00:00:00Z \
+  --capabilities-dir ./capabilities
+# capability file lands in ./capabilities/claude-builder/<capability_id>.json
+qorhub-passport issue --principal-seat human-root --agent-seat claude-builder \
+  --capability ./capabilities/claude-builder/<capability_id>.json \
+  --model-family claude --model-vendor anthropic \
+  --expires 2026-12-31T00:00:00Z --out passport.json
+qorhub-passport verify --passport passport.json \
+  --capability ./capabilities/claude-builder/<capability_id>.json
+qorhub-gate --json > gate-decision.json
+qorhub-passport stamp --verifier-seat merge-gate --passport passport.json \
+  --evidence gate-decision.json \
+  --capability ./capabilities/claude-builder/<capability_id>.json --out stamp.json
+qorhub-passport reputation --passport passport.json \
+  --capability ./capabilities/claude-builder/<capability_id>.json \
+  --stamp stamp.json --decision gate-decision.json
+```
+
+Verification is fail-closed: a forged principal signature, wrong agent
+key, expired passport, capability digest mismatch, tampered stamp, or
+stamp for another agent is rejected. Reputation is recomputed only from
+signed receipts, stamps, and gate decisions.
+
+Set `"require_passport": true` to make the gate demand a valid passport
+for each agent seat. Set `"emit_stamps": true` and pass `--stamp-seat`
+to write stamps after a `PASS`. Policies that omit these fields keep the
+previous gate behavior.
+
+Regenerate the committed demo bundle from real CLI runs with
+`npm run passport:demo`. A later dashboard passport view can read
+`demo/passport/bundle.json`. This change does not add that view.
+
 ### Worked example
 
 1. Pin policy and intent on `main`.
@@ -268,9 +318,9 @@ python3 -m http.server 4173 --directory dashboard
 ```
 
 The [open specification](./docs/spec/SPEC.md) defines receipt, capability,
-intent, policy, and gate-decision formats, JSON Schemas, failure codes,
-in-toto/DSSE mapping, and conformance rules. `npm test` validates the
-schemas against the published test vectors.
+intent, policy, gate-decision, and Agent Passport v0 formats, JSON
+Schemas, failure codes, in-toto/DSSE mapping, and conformance rules.
+`npm test` validates the schemas against the published test vectors.
 
 ## Honest Limits
 

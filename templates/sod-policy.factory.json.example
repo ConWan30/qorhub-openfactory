@@ -15,6 +15,8 @@
   },
   "require_delegation": true,
   "require_intent_reverification": true,
+  "require_passport": false,
+  "emit_stamps": false,
   "delegators": {
     "human-root": {
       "roles": ["delegator"],

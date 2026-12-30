@@ -1,7 +1,7 @@
 # QorHub Factory open specification
 
 **Version:** `qorhub-factory/spec/v1`  
-**Status:** experimental, aligned with `qorhub-openfactory` v0.2.0-alpha.1
+**Status:** experimental, aligned with `qorhub-openfactory` v0.2.0-alpha.1 and Agent Passport v0
 
 This document defines the records other agent tools can emit so QorHub can
 verify them. The authority is the fail-closed gate in this repository, not
@@ -111,7 +111,8 @@ Check types: `file_equals`, `file_contains`, `command`.
 
 `qorhub-openfactory/sod-policy/v1` requires `seats`. Optional factory
 fields: `require_model_diversity`, `taint_policy`, `require_delegation`,
-`require_intent_reverification`, `delegators`.
+`require_intent_reverification`, `delegators`, `require_passport`,
+`emit_stamps`, `principals`.
 
 Load policy from the base branch in CI so a candidate cannot weaken it.
 
@@ -166,8 +167,96 @@ neither receipts nor policy. That skip is a CI convenience, not a gate PASS.
 | `FAIL_ACCEPTANCE_CHECK_FAILED` | Gate re-run failed |
 | `FAIL_VERIFIER_CLAIM_MISMATCH` | Signed verifier result disagrees with re-run |
 | `FAIL_VERIFIER_RESULT_MISSING` | Verifier did not record a re-run |
+| `FAIL_PASSPORT_MISSING` | Required agent passport absent |
+| `FAIL_PASSPORT_PRINCIPAL_SIGNATURE` | Passport principal signature failed |
+| `FAIL_PASSPORT_PRINCIPAL_NOT_ALLOWED` | Passport principal is not authorized |
+| `FAIL_PASSPORT_AGENT_KEY_MISMATCH` | Passport agent key does not match the seat |
+| `FAIL_PASSPORT_EXPIRED` | Passport is expired |
+| `FAIL_PASSPORT_NOT_YET_VALID` | Passport `issued_at` is in the future |
+| `FAIL_PASSPORT_CAPABILITY_DIGEST_MISMATCH` | Root capability digest does not match |
+| `FAIL_PASSPORT_SCHEMA` | Passport payload is malformed |
+| `FAIL_STAMP_INVALID_SIGNATURE` | Stamp signature failed or payload was tampered |
+| `FAIL_STAMP_AGENT_MISMATCH` | Stamp names a different agent |
+| `FAIL_STAMP_PASSPORT_MISMATCH` | Stamp is bound to a different passport |
+| `FAIL_STAMP_EVIDENCE_MISMATCH` | Stamp evidence digest does not match |
+| `FAIL_STAMP_SCHEMA` / `FAIL_STAMP_BOOK_SCHEMA` | Stamp or stamp book is malformed |
 
-## 9. Conformance
+## 9. Agent Passport v0
+
+Agent Passport v0 is a portable credential an agent carries. It proves
+which agent it is, which principal it works for, which root capability
+bounds its permissions, and how relying parties have stamped its work.
+Passport v0 uses FIPS 204 ML-DSA-65 only, matching this repository's
+envelopes. Hybrid Ed25519+ML-DSA signatures, as used in the core
+`ConWan30/qorhub` repository, are out of scope for v0 and remain possible
+future work.
+
+### 9.1 Passport statement
+
+`qorhub-openfactory/passport/v0` is wrapped in `envelope/v1` with the DSSE
+view. The payload is an in-toto Statement v1:
+
+- `predicateType`: `https://qorhub.dev/attestation/openfactory-agent-passport/v0`
+- `subject[0].digest.sha256`: SHA-256 of the agent public key, the same
+  digest used in `qorkey:sha256:...`
+- `predicate.agent_thumbprint` / `agent_seat`
+- `predicate.principal_thumbprint` / `principal_seat`
+- `predicate.root_capability_digest`: digest of the root `capability/v1`
+- `predicate.model.family` / `vendor`
+- `predicate.issued_at` / `expires_at`
+- `predicate.ioid`: reserved for a future IoTeX ioID anchor and MUST be
+  `null` unless a later version fills `identifier`, `chain_id`,
+  `nft_contract`, `token_id`, `machine_bound_account`, and
+  `cross_signature`. v0 MUST NOT make on-chain calls.
+
+The principal key signs the passport. The agent key is bound, not used as
+the passport signer. Permissions stay in the existing narrowing capability
+chain; the passport only names the root grant.
+
+Verification is fail-closed:
+
+1. The envelope MUST verify as ML-DSA-65 under the principal key.
+2. The presented agent key MUST match `agent_thumbprint`.
+3. `issued_at` MUST be in the past and `expires_at` MUST be in the future.
+4. The supplied capability chain MUST resolve to `root_capability_digest`
+   and MUST bind the agent key.
+5. When policy sets `require_passport`, the principal MUST be listed in
+   `principals`, `delegators`, or as a human/delegator seat.
+
+### 9.2 Stamps and stamp books
+
+`qorhub-openfactory/stamp/v0` is a verifier-signed record of one observed
+action. The merge gate is the first relying party. A stamp names the
+agent, passport digest, receipt or gate-decision digest, verdict
+(`VERIFIED`, `BLOCKED`, or `DRIFT`), verifier identity, and timestamp.
+
+`qorhub-openfactory/stamp-book/v0` collects stamp envelopes for one
+passport. Anyone can verify the book offline: every stamp MUST verify,
+MUST name the same agent, and MUST bind the same passport digest.
+
+### 9.3 Earned reputation
+
+`qorhub-openfactory/reputation/v0` is a deterministic summary computed
+only from a verified passport plus signed receipts, stamps, and
+gate-decision evidence. It reports verified releases, blocked decisions,
+drift, independent re-verification pass rate, and taint exposure count.
+The output includes the digests of the evidence actually used. There is
+no self-asserted score. Anyone with the same evidence MUST recompute the
+same summary. Removing a stamp or its evidence MUST change the summary.
+A forged stamp MUST fail closed rather than being counted.
+
+Gate-decision digests exclude an optional `stamps` field so a decision
+can carry emitted stamps without changing the evidence digest.
+
+### 9.4 Gate integration
+
+Passport checks stay off unless policy sets `"require_passport": true`.
+Existing policies therefore keep their current gate output. When enabled,
+the gate requires a valid unexpired passport for each agent seat.
+`"emit_stamps": true` or `--emit-stamps` signs stamps for a `PASS`
+decision when `--stamp-seat` can load a verifier key.
+
+## 10. Conformance
 
 A producer is conformant if:
 
@@ -181,11 +270,13 @@ A verifier is conformant if:
 1. It accepts valid v1 receipts when factory options are off.
 2. It fail-closes on the codes in §8.
 3. It treats unknown required proof as missing, not as success.
+4. When `require_passport` is set, it fail-closes on the passport codes
+   in §8 and accepts a valid passport otherwise.
 
 The repository test suite validates the schemas against `vectors/` and
 against live gate output.
 
-## 10. Test vectors
+## 11. Test vectors
 
 See `docs/spec/vectors/`. Valid vectors MUST schema-validate. Invalid
 vectors MUST fail schema validation.

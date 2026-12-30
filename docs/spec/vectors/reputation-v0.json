@@ -1,0 +1,24 @@
+{
+  "schema_version": "qorhub-openfactory/reputation/v0",
+  "agent_thumbprint": "qorkey:sha256:32fc27093687ab416ba808b94de73b1f9085d0ce94d54f42278ea8c16f558d36",
+  "passport_digest": "a37e30076211ca11d816c177b6e1f51e2143191089fabb83e592c1d8e86ddf8b",
+  "verified_releases": 1,
+  "blocked": 0,
+  "drift": 0,
+  "independent_reverification": {
+    "passed": 0,
+    "total": 0,
+    "rate": null
+  },
+  "taint_exposure_count": 0,
+  "evidence": {
+    "passport_digest": "a37e30076211ca11d816c177b6e1f51e2143191089fabb83e592c1d8e86ddf8b",
+    "stamp_digests": [
+      "f3bf5e2cfa6d05f473e0bb3079c95353345f213a3a262eaef2ff3a2e915c37a4"
+    ],
+    "receipt_digests": [],
+    "gate_decision_digests": [
+      "3a6222c60dc294f51d451b148a8bf75eeb3e4aed1050137fc8c8ee096d81c1d2"
+    ]
+  }
+}

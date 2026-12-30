@@ -13,7 +13,12 @@ Options:
   --policy-file <path>   Load policy from a local file path (default: .qorhub/sod-policy.json)
   --receipts-dir <dir>   Read receipts from directory instead of refs/qorhub/outbox/*
   --capabilities-dir <dir> Read capabilities from a directory
+  --passports-dir <dir>  Read Agent Passport envelopes from a directory
   --intent-file <path>   Intent document (default: .qorhub/intent.json)
+  --emit-stamps          Sign passport stamps for a VERIFIED decision
+  --stamp-seat <seat>    Verifier seat that signs emitted stamps
+  --stamps-dir <dir>     Write emitted stamps under this directory
+  --key-dir <dir>        Key directory used when emitting stamps
   --qorhub-bin <path>    Path to qorhub binary
   --json                 Emit structured JSON output
   --help                 Show this help
@@ -36,8 +41,18 @@ function parseArgs(argv) {
       opts.receiptsDir = argv[++i];
     } else if (arg === "--capabilities-dir") {
       opts.capabilitiesDir = argv[++i];
+    } else if (arg === "--passports-dir") {
+      opts.passportsDir = argv[++i];
     } else if (arg === "--intent-file") {
       opts.intentFile = argv[++i];
+    } else if (arg === "--emit-stamps") {
+      opts.emitStamps = true;
+    } else if (arg === "--stamp-seat") {
+      opts.stampSeat = argv[++i];
+    } else if (arg === "--stamps-dir") {
+      opts.stampsDir = argv[++i];
+    } else if (arg === "--key-dir") {
+      opts.keyDir = argv[++i];
     } else if (arg === "--qorhub-bin") {
       opts.qorhubBin = argv[++i];
     } else if (arg === "--json") {

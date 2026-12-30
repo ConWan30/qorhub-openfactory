@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qorhub.dev/schemas/openfactory/reputation-v0.json",
+  "title": "qorhub-openfactory/reputation/v0",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "agent_thumbprint",
+    "passport_digest",
+    "verified_releases",
+    "blocked",
+    "drift",
+    "independent_reverification",
+    "taint_exposure_count",
+    "evidence"
+  ],
+  "properties": {
+    "schema_version": { "const": "qorhub-openfactory/reputation/v0" },
+    "agent_thumbprint": { "type": "string", "pattern": "^qorkey:sha256:[0-9a-f]{64}$" },
+    "passport_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "verified_releases": { "type": "integer" },
+    "blocked": { "type": "integer" },
+    "drift": { "type": "integer" },
+    "independent_reverification": {
+      "type": "object",
+      "required": ["passed", "total", "rate"],
+      "properties": {
+        "passed": { "type": "integer" },
+        "total": { "type": "integer" },
+        "rate": { "type": ["number", "null"] }
+      }
+    },
+    "taint_exposure_count": { "type": "integer" },
+    "evidence": {
+      "type": "object",
+      "required": [
+        "passport_digest",
+        "stamp_digests",
+        "receipt_digests",
+        "gate_decision_digests"
+      ],
+      "properties": {
+        "passport_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "stamp_digests": { "type": "array", "items": { "type": "string" } },
+        "receipt_digests": { "type": "array", "items": { "type": "string" } },
+        "gate_decision_digests": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

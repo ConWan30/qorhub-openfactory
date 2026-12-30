@@ -65,3 +65,4 @@ In GitHub Actions:
 - Hardware-backed keys (TPM/CNG) and multi-machine root-controller disjointness are future policy upgrades, not required by v0.1.0.
 - Model-family diversity, taint labels, and capability scope are only as honest as the wrapper inputs and seat pins. The gate fail-closes on missing, mismatched, expired, widened, or re-verification-failed proof; it does not sandbox the agent OS process.
 - Intent acceptance checks may include commands. Keep `.qorhub/intent.json` on the protected base branch, the same way policy is pinned.
+- Agent Passport v0 binds a principal signature to an agent key and a root capability digest. It does not sandbox the agent, attest model weights, or anchor identity on chain. The reserved `ioid` field is empty until a later version. Hybrid Ed25519+ML-DSA is out of scope for v0.

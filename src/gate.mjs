@@ -3,6 +3,7 @@ import {
   computeWorktreeSnapshot,
   readReceiptsFromDir,
   readReceiptsFromGitRefs,
+  writeReceiptToDir,
 } from "./git-snapshot.mjs";
 import { evaluateModelDiversity } from "./model-diversity.mjs";
 import { loadPolicy, seatAllowsRole, seatRule } from "./policy.mjs";
@@ -26,6 +27,13 @@ import {
   resultsMatch,
   runAcceptanceChecks,
 } from "./intent.mjs";
+import {
+  findPassportForSeat,
+  issueStamp,
+  loadPassports,
+  principalAllowed,
+  verifyPassport,
+} from "./passport.mjs";
 
 export const STATUS_PASS = "CRYPTOGRAPHIC_CHAIN_VALID_UNANCHORED";
 export const STATUS_BLOCK = "FAIL_CLOSED_BLOCK";
@@ -682,6 +690,103 @@ export function evaluateGate(opts = {}) {
     );
   }
 
+  const passportDetails = {};
+  if (policyRes.ok && policyRes.policy.require_passport) {
+    const clock = opts.now ? Date.parse(opts.now) : Date.now();
+    const passportEntries = loadPassports({
+      cwd,
+      passportsDir: opts.passportsDir,
+    });
+    const capabilityEntries = loadCapabilities({
+      cwd,
+      capabilitiesDir: opts.capabilitiesDir,
+    });
+    const roleEntries = [
+      ["builder", builderEntry, builderThumbprint],
+      ["reviewer", reviewerEntry, reviewerThumbprint],
+    ];
+    if (independentReviewerEntry) {
+      roleEntries.push([
+        "independent_reviewer",
+        independentReviewerEntry,
+        checkEnvelopeSignature(independentReviewerEntry, opts.qorhubBin).thumbprint,
+      ]);
+    }
+    if (approverEntry) {
+      roleEntries.push([
+        "approver",
+        approverEntry,
+        checkEnvelopeSignature(approverEntry, opts.qorhubBin).thumbprint,
+      ]);
+    }
+    if (verifierEntry) {
+      roleEntries.push([
+        "verifier",
+        verifierEntry,
+        checkEnvelopeSignature(verifierEntry, opts.qorhubBin).thumbprint,
+      ]);
+    }
+
+    const passportReasons = [];
+    const passportMissing = [];
+    for (const [role, entry, thumbprint] of roleEntries) {
+      if (!entry) {
+        passportReasons.push("FAIL_PASSPORT_MISSING");
+        passportMissing.push(`${role}_passport`);
+        continue;
+      }
+      const seat = entry.envelope.payload.seat;
+      const found = findPassportForSeat(passportEntries, seat, thumbprint);
+      if (!found) {
+        passportReasons.push("FAIL_PASSPORT_MISSING");
+        passportMissing.push(`${role}_passport`);
+        continue;
+      }
+      const leaf = findCapabilityForSeat(
+        capabilityEntries,
+        seat,
+        thumbprint,
+        clock
+      );
+      const verified = verifyPassport({
+        envelope: found.envelope,
+        agentThumbprint: thumbprint,
+        agentSeat: seat,
+        capabilityEnvelope: leaf?.envelope,
+        capabilityEntries,
+        qorhubBin: opts.qorhubBin,
+        nowMs: clock,
+        requireCapability: true,
+      });
+      passportDetails[role] = {
+        digest: verified.digest,
+        reasons: verified.reasons,
+        expires_at: verified.predicate?.expires_at || null,
+      };
+      for (const code of verified.reasons) passportReasons.push(code);
+      for (const item of verified.missing) passportMissing.push(item);
+      if (!principalAllowed(policyRes.policy, found.envelope.payload)) {
+        passportReasons.push("FAIL_PASSPORT_PRINCIPAL_NOT_ALLOWED");
+        passportMissing.push("authorized_principal");
+      }
+    }
+
+    checks.passport_valid = passportReasons.length === 0;
+    for (const code of passportReasons) reasonCodes.add(code);
+    addPolicy(
+      policies,
+      "passport_valid",
+      checks.passport_valid ? "pass" : "fail",
+      checks.passport_valid
+        ? "Every agent seat presented a valid, unexpired passport bound to its key and root capability"
+        : Array.from(new Set(passportReasons)).join(", "),
+      {
+        missing: Array.from(new Set(passportMissing)),
+        details: passportDetails,
+      }
+    );
+  }
+
   const requiredChecks = [
     "builder_receipt_valid",
     "reviewer_receipt_valid",
@@ -701,6 +806,7 @@ export function evaluateGate(opts = {}) {
   if (checks.intent_reverification !== undefined) {
     requiredChecks.push("intent_reverification");
   }
+  if (checks.passport_valid !== undefined) requiredChecks.push("passport_valid");
 
   const allPassed =
     requiredChecks.every((name) => checks[name] === true) && reasonCodes.size === 0;
@@ -709,7 +815,7 @@ export function evaluateGate(opts = {}) {
     .filter((p) => p.result === "fail")
     .flatMap((p) => (p.missing.length > 0 ? p.missing : [p.id]));
 
-  return {
+  const report = {
     schema_version: "qorhub-openfactory/gate-decision/v1",
     status: allPassed ? STATUS_PASS : STATUS_BLOCK,
     decision: allPassed ? "PASS" : "BLOCKED",
@@ -750,4 +856,62 @@ export function evaluateGate(opts = {}) {
         : null
     ),
   };
+
+  const shouldEmit =
+    Boolean(opts.emitStamps) ||
+    (policyRes.ok && policyRes.policy.emit_stamps === true);
+  if (shouldEmit && opts.stampSeat && report.decision === "PASS") {
+    const passportEntries = loadPassports({
+      cwd,
+      passportsDir: opts.passportsDir,
+    });
+    const capabilityEntries = loadCapabilities({
+      cwd,
+      capabilitiesDir: opts.capabilitiesDir,
+    });
+    const stampSeats = [
+      [builderEntry, builderThumbprint],
+      [reviewerEntry, reviewerThumbprint],
+    ];
+    const stamps = [];
+    for (const [entry, thumbprint] of stampSeats) {
+      if (!entry || !thumbprint) continue;
+      const seat = entry.envelope.payload.seat;
+      const found = findPassportForSeat(passportEntries, seat, thumbprint);
+      if (!found) continue;
+      const leaf = findCapabilityForSeat(
+        capabilityEntries,
+        seat,
+        thumbprint,
+        opts.now ? Date.parse(opts.now) : Date.now()
+      );
+      try {
+        const issued = issueStamp({
+          verifierSeat: opts.stampSeat,
+          passportEnvelope: found.envelope,
+          evidence: report,
+          capabilityEnvelope: leaf?.envelope,
+          capabilityEntries,
+          keyDir: opts.keyDir,
+          qorhubBin: opts.qorhubBin,
+          now: opts.now,
+        });
+        if (opts.stampsDir) {
+          writeReceiptToDir(
+            opts.stampsDir,
+            seat,
+            `${issued.envelope.payload.stamp_id}.json`,
+            issued.envelope
+          );
+        }
+        stamps.push(issued.envelope);
+      } catch {
+        // Stamp emission is best-effort after the decision; a missing stamp
+        // does not rewrite the gate verdict.
+      }
+    }
+    report.stamps = stamps;
+  }
+
+  return report;
 }

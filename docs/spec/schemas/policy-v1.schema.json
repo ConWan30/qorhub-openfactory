@@ -11,7 +11,10 @@
     "taint_policy": { "type": "object" },
     "require_delegation": { "type": "boolean" },
     "require_intent_reverification": { "type": "boolean" },
+    "require_passport": { "type": "boolean" },
+    "emit_stamps": { "type": "boolean" },
     "delegators": { "type": "object" },
+    "principals": { "type": "object" },
     "seats": { "type": "object" }
   }
 }
