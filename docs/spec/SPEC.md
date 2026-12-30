@@ -1,7 +1,7 @@
 # QorHub Factory open specification
 
 **Version:** `qorhub-factory/spec/v1`  
-**Status:** experimental, aligned with `qorhub-openfactory` v0.2.0-alpha.1, Agent Passport v0, and the Test Integrity Gate
+**Status:** experimental, aligned with `qorhub-openfactory` v0.2.0-alpha.1, Agent Passport v0, the Test Integrity Gate, and the optional OpenFactory `factory/` preset
 
 This document defines the records other agent tools can emit so QorHub can
 verify them. The authority is the fail-closed gate in this repository, not
@@ -195,6 +195,13 @@ neither receipts nor policy. That skip is a CI convenience, not a gate PASS.
 | `FAIL_TEST_EXCEPTION_SELF_SIGNED` | Builder key signed its own test-change exception |
 | `FAIL_TEST_EXCEPTION_SIGNER_NOT_ALLOWED` | Exception signer is not a human principal or authorized test author |
 | `FAIL_TEST_EXCEPTION_DIGEST_MISMATCH` | Exception resulting digest does not match the worktree file |
+| `FAIL_FACTORY_PRESET_MISSING` | `--factory-dir` was set and the OpenFactory factory directory or `factory.json` is absent |
+| `FAIL_FACTORY_PRESET_INVALID` | Factory manifest, required roles, or required workflows are malformed |
+| `FAIL_FACTORY_WORKFLOW_MISSING` | Factory preset is on and `--workflow` was omitted |
+| `FAIL_FACTORY_WORKFLOW_UNKNOWN` | Named workflow is not present in the factory |
+| `FAIL_FACTORY_SEAT_UNMAPPED` | Policy has no seat for lead, builder, or reviewer |
+| `FAIL_FACTORY_SEATS_NOT_DISTINCT` | Lead, builder, and reviewer keys are not three distinct keys |
+| `FAIL_LEAD_SELF_APPROVAL` | Lead seat or lead key signed the reviewer receipt |
 
 ## 9. Agent Passport v0
 
@@ -349,7 +356,38 @@ Test-integrity checks stay off unless policy sets
 current gate output. When enabled, `qorhub-gate --json` emits a
 `test_integrity` policy row and lists missing proof on `BLOCKED`.
 
-## 11. Conformance
+## 11. OpenFactory `factory/` preset
+
+The OpenFactory preset is an optional adapter. It MUST NOT change
+receipt, capability, intent, passport, test-lock, or policy schema
+identifiers. Core records stay factory-neutral.
+
+When `qorhub-gate` is given `--factory-dir`:
+
+1. The gate MUST read `factory.json`, `roles/lead.md`, `roles/builder.md`,
+   `roles/reviewer.md`, and workflows `bug`, `feature`, `review`, and
+   `upkeep` from that directory, or from `--policy-ref` when that flag is
+   set.
+2. `factory.json` MUST declare `"openfactory": 1`. Role pages MUST carry
+   the OpenFactory frontmatter fields `name` and `does`. The lead MUST
+   NOT edit or review. The builder MUST be allowed to edit. The reviewer
+   MUST review and MUST NOT edit.
+3. `--workflow` MUST name a workflow present in that factory.
+4. Policy MUST map `lead` to a delegator/principal issuer, `builder` to
+   the builder seat, and `reviewer` to the independent reviewer seat.
+   Those three keys MUST be distinct. The lead MUST NOT sign the
+   reviewer receipt.
+5. Workflow defaults MAY overlay the in-memory policy: `bug`, `feature`,
+   and `upkeep` enable `require_test_integrity`; `review` leaves test
+   integrity to the base policy. `--require-model-diversity` MAY enable
+   builder/reviewer model diversity for that run.
+6. A missing or malformed factory MUST fail closed. Omitting
+   `--factory-dir` MUST leave previous gate behavior unchanged.
+
+`qorhub-factory-preset inspect|policy|init` reads the same layout and
+writes a factory-neutral `sod-policy/v1` document.
+
+## 12. Conformance
 
 A producer is conformant if:
 
@@ -368,11 +406,14 @@ A verifier is conformant if:
 5. When `require_test_integrity` is set, it fail-closes on the test
    integrity codes in §8 and accepts an untouched locked suite, or a
    suite covered by a valid independent exception, otherwise.
+6. When `--factory-dir` is set, it fail-closes on the factory preset
+   codes in §8 and accepts a valid OpenFactory layout with distinct
+   lead, builder, and reviewer keys otherwise.
 
 The repository test suite validates the schemas against `vectors/` and
 against live gate output.
 
-## 12. Test vectors
+## 13. Test vectors
 
 See `docs/spec/vectors/`. Valid vectors MUST schema-validate. Invalid
 vectors MUST fail schema validation.

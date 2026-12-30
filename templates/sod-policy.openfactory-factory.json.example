@@ -1,0 +1,31 @@
+{
+  "schema_version": "qorhub-openfactory/sod-policy/v1",
+  "require_distinct_signers": true,
+  "require_test_integrity": true,
+  "delegators": {
+    "lead": {
+      "roles": ["delegator", "principal"],
+      "key_thumbprint": "qorkey:sha256:REPLACE_WITH_LEAD_THUMBPRINT"
+    }
+  },
+  "principals": {
+    "lead": {
+      "roles": ["principal", "delegator"],
+      "key_thumbprint": "qorkey:sha256:REPLACE_WITH_LEAD_THUMBPRINT"
+    }
+  },
+  "seats": {
+    "lead": {
+      "roles": ["delegator", "principal"],
+      "key_thumbprint": "qorkey:sha256:REPLACE_WITH_LEAD_THUMBPRINT"
+    },
+    "builder": {
+      "roles": ["builder"],
+      "key_thumbprint": "qorkey:sha256:REPLACE_WITH_BUILDER_THUMBPRINT"
+    },
+    "reviewer": {
+      "roles": ["reviewer"],
+      "key_thumbprint": "qorkey:sha256:REPLACE_WITH_REVIEWER_THUMBPRINT"
+    }
+  }
+}

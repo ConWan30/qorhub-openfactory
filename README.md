@@ -151,6 +151,81 @@ npm test
 
 Every test runs against real temporary Git repositories and the real `qorhub` FIPS 204 ML-DSA-65 binary with zero mocked cryptography.
 
+## Drop-in setup for OpenFactory `factory/` repos
+
+OpenFactory keeps its own work in a `factory/` directory: seats `lead`,
+`builder`, and `reviewer`, plus workflows `bug`, `feature`, `review`, and
+`upkeep`. This adapter can read that layout and map it onto the existing
+QorHub gate. Receipt, delegation, intent, test-integrity, and passport
+schemas stay factory-neutral. The preset is optional. A gate run that
+omits `--factory-dir` keeps the previous behavior.
+
+The mapping is:
+
+| OpenFactory seat | QorHub role | What the gate checks |
+| --- | --- | --- |
+| `lead` | intent / delegation issuer (`delegator`, `principal`) | Distinct key from builder and reviewer; cannot sign the reviewer receipt |
+| `builder` | `builder` | Existing builder receipt and seat rules |
+| `reviewer` | `reviewer` (independent reviewer seat) | Existing reviewer receipt; must be a different key from lead and builder |
+
+Seat names may stay `lead` / `builder` / `reviewer`, or keep older names
+such as `claude-builder` and `codex-reviewer` when those seats already
+carry the matching QorHub roles. The lead key must still be listed on a
+`lead` seat, or in `delegators` / `principals`.
+
+Workflow defaults, applied in memory when `--factory-dir` and
+`--workflow` are set:
+
+| Workflow | Distinct lead / builder / reviewer keys | Test integrity |
+| --- | --- | --- |
+| `bug` | required | on (`require_test_integrity`) |
+| `feature` | required | on |
+| `upkeep` | required | on, matching OpenFactory's rule against skipping, deleting, or loosening a test |
+| `review` | required | left to the base policy |
+
+`--require-model-diversity` turns on builder/reviewer family and vendor
+checks for that run. Delegation and intent re-verification stay off
+unless the base policy already enables them: OpenFactory's factory has
+no verifier seat, and those proofs are separate.
+
+```bash
+# Inspect a repo that already has factory/ or .factory/
+qorhub-factory-preset inspect --factory-dir factory
+
+# Write a factory-neutral sod-policy/v1 for the feature workflow
+qorhub-keygen --seat lead
+qorhub-keygen --seat builder
+qorhub-keygen --seat reviewer
+qorhub-factory-preset init --factory-dir factory --workflow feature \
+  --lead-thumbprint qorkey:sha256:... \
+  --builder-thumbprint qorkey:sha256:... \
+  --reviewer-thumbprint qorkey:sha256:...
+
+# Gate the reviewed tree. In CI, also pass --policy-ref so factory/ is
+# read from the base commit.
+qorhub-gate --factory-dir factory --workflow feature --json
+```
+
+Copy `templates/openfactory-factory/` if you want a local example of the
+layout, `templates/sod-policy.openfactory-factory.json.example` for the
+policy shape, and `templates/workers.openfactory-factory.json.example`
+for worker seat names. Pin `.qorhub/sod-policy.json` on the base branch.
+For `bug`, `feature`, and `upkeep`, also pin a signed
+`.qorhub/test-lock.json`.
+
+A missing `factory/` fails with `FAIL_FACTORY_PRESET_MISSING`. Malformed
+`factory.json`, a lead that edits or reviews, or a missing standard
+workflow fails with `FAIL_FACTORY_PRESET_INVALID`. A missing `--workflow`
+fails with `FAIL_FACTORY_WORKFLOW_MISSING`. An unknown workflow fails
+with `FAIL_FACTORY_WORKFLOW_UNKNOWN`. The lead signing as reviewer fails
+with `FAIL_LEAD_SELF_APPROVAL`. Shared keys across the three seats fail
+with `FAIL_FACTORY_SEATS_NOT_DISTINCT`.
+
+OpenFactory lets a lone lead also build when no second agent is
+available, and still sends review to a fresh session. This preset keeps
+the three keys distinct, which is the stricter QorHub separation-of-duties
+rule.
+
 ## Factory control plane
 
 New receipts use `qorhub-openfactory/receipt/v2`. The signed payload keeps
@@ -376,9 +451,9 @@ python3 -m http.server 4173 --directory dashboard
 ```
 
 The [open specification](./docs/spec/SPEC.md) defines receipt, capability,
-intent, policy, gate-decision, Agent Passport v0, and test-lock /
-test-exception formats, JSON Schemas, failure codes, in-toto/DSSE
-mapping, and conformance rules.
+intent, policy, gate-decision, Agent Passport v0, test-lock /
+test-exception formats, the optional OpenFactory `factory/` preset,
+JSON Schemas, failure codes, in-toto/DSSE mapping, and conformance rules.
 `npm test` validates the schemas against the published test vectors.
 
 ## Honest Limits

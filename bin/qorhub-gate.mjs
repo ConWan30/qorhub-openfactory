@@ -17,6 +17,9 @@ Options:
   --intent-file <path>   Intent document (default: .qorhub/intent.json)
   --test-lock <file>     Signed test-lock envelope
   --test-exception <file> Signed test-change exception envelope
+  --factory-dir <dir>    OpenFactory factory/ directory for the optional preset
+  --workflow <name>      OpenFactory workflow: bug|feature|review|upkeep
+  --require-model-diversity Require distinct builder/reviewer models with the preset
   --emit-stamps          Sign passport stamps for a VERIFIED decision
   --stamp-seat <seat>    Verifier seat that signs emitted stamps
   --stamps-dir <dir>     Write emitted stamps under this directory
@@ -51,6 +54,12 @@ function parseArgs(argv) {
       opts.testLockFile = argv[++i];
     } else if (arg === "--test-exception") {
       opts.testExceptionFile = argv[++i];
+    } else if (arg === "--factory-dir") {
+      opts.factoryDir = argv[++i];
+    } else if (arg === "--workflow") {
+      opts.workflow = argv[++i];
+    } else if (arg === "--require-model-diversity") {
+      opts.requireModelDiversity = true;
     } else if (arg === "--emit-stamps") {
       opts.emitStamps = true;
     } else if (arg === "--stamp-seat") {

@@ -15,7 +15,8 @@
     "qorhub-delegate": "./bin/qorhub-delegate.mjs",
     "qorhub-intent": "./bin/qorhub-intent.mjs",
     "qorhub-passport": "./bin/qorhub-passport.mjs",
-    "qorhub-test-integrity": "./bin/qorhub-test-integrity.mjs"
+    "qorhub-test-integrity": "./bin/qorhub-test-integrity.mjs",
+    "qorhub-factory-preset": "./bin/qorhub-factory-preset.mjs"
   },
   "scripts": {
     "demo": "node demo/run.mjs",
